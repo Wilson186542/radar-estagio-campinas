@@ -96,6 +96,7 @@ header.topbar {
 
 .brand-titles {
   min-width: 0;
+  overflow: hidden;
 }
 
 .header-brand h1 {
@@ -103,12 +104,8 @@ header.topbar {
   font-weight: 700;
   letter-spacing: -0.01em;
   white-space: nowrap;
-}
-
-.header-subtitle {
-  font-size: 0.72rem;
-  color: #94a3b8;
-  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .badge-live {
@@ -650,8 +647,14 @@ aside.sidebar {
   color: #f1f5f9;
 }
 
-.eta-bus-badge.live {
-  background: #059669;
+.eta-line-mini {
+  font-size: 0.66rem;
+  font-weight: 900;
+  color: #ffffff;
+  padding: 2px 5px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  letter-spacing: 0.2px;
 }
 
 .eta-clock-arrival.tag-gps {
@@ -758,7 +761,7 @@ aside.sidebar {
 
 .line-pills {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 6px;
 }
 
@@ -862,92 +865,48 @@ aside.sidebar {
   cursor: pointer;
 }
 
-/* Floating Legend */
-.map-legend {
-  position: absolute;
-  bottom: 20px;
-  right: 14px;
-  background: rgba(15, 23, 42, 0.92);
-  color: #f8fafc;
-  padding: 8px 12px;
-  border-radius: 8px;
-  border: 1px solid #334155;
-  display: flex;
-  gap: 12px;
-  z-index: 900;
-  font-size: 0.72rem;
-  font-weight: 500;
-}
-
-.legend-item {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.legend-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  display: inline-block;
-}
-
-.legend-dot.live-gps {
-  background: #10b981;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.35);
-}
-
-.legend-dot.scheduled-bus {
-  background: #475569;
-  border: 2px solid #cbd5e1;
-}
-
-.legend-line-sample {
-  width: 15px;
-  height: 4px;
-  border-radius: 2px;
-  display: inline-block;
-}
-
 /* Custom Map Markers for Key Commute Stops */
 .commute-pin-icon {
   background: transparent;
   border: none;
+  width: auto !important;
+  height: auto !important;
 }
 
 .commute-pin-wrap {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
-  transform: translate(-13px, -13px);
+  gap: 4px;
+  width: max-content;
+  transform: translate(-11px, -11px);
 }
 
 .commute-pin-circle {
-  width: 26px;
-  height: 26px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   background: #0f172a;
   color: #ffffff;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2.5px solid #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
   flex-shrink: 0;
 }
 
 .commute-pin-label {
-  background: rgba(15, 23, 42, 0.92);
+  background: rgba(15, 23, 42, 0.9);
   color: #ffffff;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 6px;
+  padding: 2px 6px;
+  border-radius: 5px;
   border: 1px solid rgba(255, 255, 255, 0.2);
   white-space: nowrap;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
 }
 
 /* Bus Markers */
@@ -1046,13 +1005,35 @@ aside.sidebar {
 /* Mobile Layout (Moto G9 Play & Smartphones) */
 @media (max-width: 900px) {
   header.topbar {
-    padding: 8px 10px;
+    padding: 7px 8px;
+    gap: 6px;
   }
-  .header-subtitle, .clock-pill, .map-legend {
+  .clock-pill {
     display: none;
   }
+  .header-brand {
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+  }
+  .brand-logo {
+    width: 28px;
+    height: 28px;
+  }
   .header-brand h1 {
-    font-size: 0.88rem;
+    font-size: 0.82rem;
+  }
+  .badge-live {
+    font-size: 0.65rem;
+    padding: 2px 7px;
+    flex-shrink: 0;
+  }
+  .header-actions {
+    gap: 4px;
+  }
+  .btn-header {
+    padding: 4px 7px;
+    font-size: 0.68rem;
   }
   .app-layout {
     flex-direction: column-reverse;
@@ -1069,5 +1050,11 @@ aside.sidebar {
   }
   .mobile-map-toggle {
     display: block;
+  }
+}
+
+@media (max-width: 400px) {
+  .brand-logo {
+    display: none;
   }
 }
