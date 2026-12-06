@@ -1,10 +1,10 @@
-const CACHE_NAME = "radar-estagio-v8";
+const CACHE_NAME = "radar-estagio-v9";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
-  "./src/css/style.css?v=8",
-  "./src/js/app.js?v=8",
+  "./src/css/style.css?v=9",
+  "./src/js/app.js?v=9",
   "./data/transit_data.json"
 ];
 
