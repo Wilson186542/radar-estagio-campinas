@@ -1,7 +1,7 @@
 {
-  "name": "Radar do Estágio • Campinas (330 / 386 / 382)",
+  "name": "Radar do Estágio • Campinas (330 / 386 / 380 / 260)",
   "short_name": "Radar Estágio",
-  "description": "Monitoramento em tempo real do trajeto Barão Geraldo (Unicamp) ↔ Centro ↔ Cristália (Cambuí) para as linhas 330, 386 e 382.",
+  "description": "Monitoramento em tempo real do trajeto Barão Geraldo (Unicamp) ↔ Cristália (Cambuí) para as linhas 330, 386, 380 e 260.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
