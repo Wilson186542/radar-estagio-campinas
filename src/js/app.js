@@ -1,127 +1,121 @@
 /**
- * Radar do Estágio (Barão Geraldo ↔ Cristália / Cambuí)
+ * Radar do Estágio (Barão Geraldo ↔ Cristália / Cambuí) — v9
  * 100% Autônomo (Decodificador Protobuf Cittamobi direto no navegador + PWA Mobile)
- * Funciona na nuvem (GitHub Pages / 4G no Moto G9 Play) sem precisar do PC ligado!
+ * Ida:   330 (Pastelaria Tropical) → 386 (Sen. Saraiva → Cristália)
+ * Volta: 380 / 260 (Cristália → Savegnago) → 330 (Av. Brasil, 122 → Oxxo Unicamp)
  */
 
 const CAMPINAS_CENTER = [-22.865, -47.062];
 const INITIAL_ZOOM = 13;
 const CARTO_API_KEY = "cb1_536t_1_d8b1d99997aec27b47268129";
 const CITTAMOBI_TOKEN = "$2a$10$aGN1MBopPjiM/97AzcG28ugrkNejBLKz8sJ/.vJ3RNDRENgyUX1t6";
-
-const PRIORITY_STOP_IDS = new Set([
-  "af0f7747-4677-11ed-98db-5adc55d213d0", // 330 VOLTA #08: Av. Dr. Romeu Tórtima, 1575 (Pastelaria Tropical)
-  "af037fee-4677-11ed-98db-5adc55d213d0", // 330 VOLTA #25: Av. Senador Saraiva, 676/767 (Descida Centro)
-  "af033e95-4677-11ed-98db-5adc55d213d0", // 386 VOLTA #02: Av. Senador Saraiva, 528 (Ilha Centro -> Cambuí)
-  "af05d0b2-4677-11ed-98db-5adc55d213d0", // 386 VOLTA #11: Av. João Mendes Jr, 290 / Norte-Sul 1358 (Cristália)
-  "af3ce3d6-4677-11ed-98db-5adc55d213d0", // 382 IDA #04: Av. José de Souza Campos, 1133 (Casa da Sobremesa)
-  "af04204f-4677-11ed-98db-5adc55d213d0", // 382 IDA #11: Av. Benjamin Constant, 1633 (Descida Centro)
-  "af038c96-4677-11ed-98db-5adc55d213d0", // 330 IDA #03: R. Ferreira Penteado, 1023
-  "af045dd9-4677-11ed-98db-5adc55d213d0", // 330 IDA #04: Av. Anchieta, 330 (Centro -> Unicamp)
-  "af0f6d7d-4677-11ed-98db-5adc55d213d0", // 330 IDA #22: Av. Romeu Tórtima, 1550 / Oxxo Unicamp
-]);
+const FETCH_TIMEOUT_MS = 8500;
+const POLLING_INTERVAL_MS = 12000;
+const STALE_THRESHOLD_MS = 120000;
 
 const COMMUTE_PRESETS = {
   MORNING: {
     id: "MORNING",
-    windowTag: "MANHÃ • FAIXA DAS 06:40 ÀS 07:55",
-    title: "Ida ao Estágio: Pastelaria Tropical → Cristália",
-    description:
-      "Pega o 330 na Romeu Tórtima (6:46 ou 6:56–6:57), desce na Senador Saraiva (7:14–7:32), muda de lado na ilha e pega o 386 (7:20–7:45) até o Cristália (~7:35–7:50).",
     step1: {
       routeId: "330",
       direction: "VOLTA",
-      lineLabel: "Linha 330 (Sentido Centro)",
+      lineLabel: "330",
       color: "#0284c7",
       boardStopId: "af0f7747-4677-11ed-98db-5adc55d213d0",
-      boardTitle: "Av. Dr. Romeu Tórtima, 1575 (Pastelaria Tropical)",
-      boardPinLabel: "1. Pegar 330 • Pastelaria Tropical",
+      boardTitle: "Pastelaria Tropical • Av. Dr. Romeu Tórtima, 1575",
+      boardPinLabel: "1. 330 • Pastelaria",
       habitualHtml:
-        "Real testado: <strong>06:46 (#3275)</strong> e <strong>06:56–06:57</strong> &bull; Tabela: <strong>06:46, 06:58, 07:10</strong>",
+        "Real: <strong>06:46 / 06:56</strong> &bull; Tabela: <strong>06:46, 06:58, 07:10</strong>",
       alightStopId: "af037fee-4677-11ed-98db-5adc55d213d0",
       alightTitle: "Av. Senador Saraiva, 767 / 676 (Centro)",
-      alightPinLabel: "2. Descer 330 • Sen. Saraiva 767",
-      alightMeta: "~28 min reais no pico (06:46 → 07:14; ou 06:56 → 07:28–07:32)",
+      alightPinLabel: "2. Descer • Saraiva",
       rideTimeSec: 1680,
       gtfsBaseRideSec: 1336,
+      speedScale: 1680 / 1336,
       targetWindow: ["06:46", "06:58", "07:10", "07:22"],
     },
     transfer: {
-      title: "Baldeação na Av. Senador Saraiva (~180m a pé • 2 min)",
-      subtitle: "Andar um pouco para a frente e mudar de lado da ilha para pegar o 386",
+      title: "Baldeação na Saraiva (~180m • 2 min a pé)",
       walkSeconds: 120,
     },
     step2: {
       routeId: "386",
       direction: "VOLTA",
-      lineLabel: "Linha 386 (Sentido Cambuí)",
+      lineLabel: "386",
       color: "#059669",
       boardStopId: "af033e95-4677-11ed-98db-5adc55d213d0",
-      boardTitle: "Av. Senador Saraiva, 528 (Ilha Central)",
-      boardPinLabel: "3. Pegar 386 • Ilha Sen. Saraiva",
+      boardTitle: "Ilha Senador Saraiva, 528 (Centro)",
+      boardPinLabel: "3. 386 • Saraiva",
       habitualHtml:
-        "Real testado: <strong>07:20 (#287)</strong>, <strong>07:31–07:45</strong> &bull; Tabela: <strong>07:16, 07:24, 07:32, 07:40</strong>",
+        "Real: <strong>07:20–07:45</strong> &bull; Tabela: <strong>07:24, 07:32, 07:40</strong>",
       alightStopId: "af05d0b2-4677-11ed-98db-5adc55d213d0",
-      alightTitle: "Av. José de Souza Campos, 1358 (Cristália - Cambuí)",
-      alightPinLabel: "4. Estágio Cristália (Norte-Sul, 1358)",
-      alightMeta: "~14 min de viagem (chegada real: ~07:34 a 07:50)",
-      rideTimeSec: 840,
-      gtfsBaseRideSec: 830,
-      targetWindow: ["07:16", "07:24", "07:32", "07:40", "07:48"],
+      alightTitle: "Cristália • Av. José de Sousa Campos, 1358",
+      alightPinLabel: "4. Cristália",
+      rideTimeSec: 720,
+      gtfsBaseRideSec: 690,
+      speedScale: 1.0,
+      targetWindow: ["07:24", "07:32", "07:40", "07:48"],
     },
   },
   AFTERNOON: {
     id: "AFTERNOON",
-    windowTag: "TARDE • SAÍDA ÀS 15:00 (FAIXA 15:15 ÀS 16:00)",
-    title: "Volta p/ Casa: Cristália (15h) → Oxxo Unicamp",
-    description:
-      "Sai às 15h, pega o 382 ao lado da Casa da Sobremesa (15:25–15:32), desce na Benjamin Constant 1633 e pega o 330 (~15:38) até o Oxxo da Romeu Tórtima 1550.",
     step1: {
-      routeId: "382",
+      routeId: "380",
       direction: "IDA",
-      lineLabel: "Linha 382 (Sentido Centro / Shopping)",
-      color: "#d97706",
-      boardStopId: "af3ce3d6-4677-11ed-98db-5adc55d213d0",
-      boardTitle: "Av. José de Souza Campos, 1133 (Ao lado da Casa da Sobremesa)",
-      boardPinLabel: "1. Pegar 382 • Casa da Sobremesa",
+      circularAlightDir: "VOLTA",
+      lineLabel: "380 / 260",
+      color: "#ea580c",
+      boardStopId: "af074621-4677-11ed-98db-5adc55d213d0", // Praça Bartolomeu Bueno (41m do Cristália)
+      boardTitle: "Cristália • Av. Norte-Sul / Pça. Bartolomeu Bueno",
+      boardPinLabel: "1. 380/260 • Cristália",
       habitualHtml:
-        "Costuma passar: <strong>15:25 – 15:32</strong> &bull; Tabela: <strong>15:26, 16:26</strong>",
-      alightStopId: "af04204f-4677-11ed-98db-5adc55d213d0",
-      alightTitle: "Av. Benjamin Constant, 1633 (Centro)",
-      alightPinLabel: "2. Descer 382 • Benj. Constant 1633",
-      alightMeta: "~11 min de viagem (chegada habitual: ~15:35)",
-      rideTimeSec: 680,
-      gtfsBaseRideSec: 663,
-      targetWindow: ["15:26", "16:26"],
+        "380 (cada 23m: <strong>~15:00, 15:23</strong>) &bull; 260 (<strong>~15:24, 15:43</strong>)",
+      alightStopId: "af06019c-4677-11ed-98db-5adc55d213d0", // Savegnago (Av. Orosimbo Maia, 1295-1373)
+      alightTitle: "Savegnago • Av. Orosimbo Maia, 1295 (ou próx. 1057)",
+      alightPinLabel: "2. Savegnago",
+      rideTimeSec: 260,
+      gtfsBaseRideSec: 200,
+      speedScale: 1.0,
+      targetWindow: ["15:00", "15:23", "15:24", "15:46"],
+      altLines: [
+        {
+          routeId: "260",
+          direction: "IDA",
+          color: "#7c3aed",
+          boardStopId: "af074621-4677-11ed-98db-5adc55d213d0",
+          alightStopId: "af06019c-4677-11ed-98db-5adc55d213d0",
+          rideTimeSec: 210,
+          gtfsBaseRideSec: 200,
+        },
+      ],
     },
     transfer: {
-      title: "Conexão no Centro: Benj. Constant, 1633 → Ponto do 330 (~180m)",
-      subtitle: "Caminhada rápida até o ponto do 330 antes dele passar (~15:38)",
-      walkSeconds: 150,
+      title: "Savegnago → Av. Brasil, 122 (~415m • 4 min | ou 290m da Orosimbo 1057)",
+      walkSeconds: 270,
     },
     step2: {
       routeId: "330",
       direction: "IDA",
-      lineLabel: "Linha 330 (Sentido Unicamp)",
+      lineLabel: "330",
       color: "#0284c7",
-      boardStopId: "af045dd9-4677-11ed-98db-5adc55d213d0",
-      boardTitle: "Av. Anchieta, 330 / R. Ferreira Penteado, 1023 (Centro)",
-      boardPinLabel: "3. Pegar 330 • Centro (15:38)",
+      boardStopId: "af05a47c-4677-11ed-98db-5adc55d213d0", // Av. Brasil, 122
+      boardTitle: "Av. Brasil, 122 (próx. Savegnago)",
+      boardPinLabel: "3. 330 • Av. Brasil",
       habitualHtml:
-        "Costuma passar: <strong>~15:38</strong> &bull; Tabela: <strong>15:27, 15:44, 16:01</strong>",
-      alightStopId: "af0f6d7d-4677-11ed-98db-5adc55d213d0",
-      alightTitle: "Av. Dr. Romeu Tórtima, 1550 (Em frente ao Oxxo Unicamp)",
-      alightPinLabel: "4. Descer 330 • Oxxo Unicamp (1550)",
-      alightMeta: "~18 min de viagem até a frente do Oxxo Unicamp",
-      rideTimeSec: 1120,
-      gtfsBaseRideSec: 1108,
-      targetWindow: ["15:27", "15:44", "16:01"],
+        "Tabela na Av. Brasil: <strong>15:17, 15:34, 15:51, 16:08</strong>",
+      alightStopId: "af0f6d7d-4677-11ed-98db-5adc55d213d0", // Oxxo Unicamp
+      alightTitle: "Oxxo Unicamp • Av. Dr. Romeu Tórtima, 1550",
+      alightPinLabel: "4. Oxxo Unicamp",
+      rideTimeSec: 1000,
+      gtfsBaseRideSec: 980,
+      speedScale: 1.0,
+      targetWindow: ["15:17", "15:34", "15:51", "16:08"],
     },
   },
 };
 
 // ============================================================================
-// DECODIFICADOR PROTOBUF BINÁRIO DIRETO NO NAVEGADOR (ZERO BACKEND NECESSÁRIO)
+// DECODIFICADOR PROTOBUF BINÁRIO DIRETO NO NAVEGADOR (ZERO BACKEND)
 // ============================================================================
 const utf8Decoder = new TextDecoder("utf-8");
 
@@ -218,32 +212,132 @@ function decodeServicePredictions(arrayBuffer) {
 }
 
 async function fetchStopPredictionDirect(serviceId, stopId) {
-  const url = `https://core.cittamobi.com.br/linesroutes/service/predictions?serviceId=${serviceId}&stopId=${stopId}`;
-  const resp = await fetch(url, {
-    headers: {
-      username: CITTAMOBI_TOKEN,
-      "Content-Type": "application/json; charset=utf-8",
-    },
-  });
-  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-  const buf = await resp.arrayBuffer();
-  return decodeServicePredictions(buf);
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const url = `https://core.cittamobi.com.br/linesroutes/service/predictions?serviceId=${serviceId}&stopId=${stopId}`;
+    const resp = await fetch(url, {
+      headers: {
+        username: CITTAMOBI_TOKEN,
+        "Content-Type": "application/json; charset=utf-8",
+      },
+      signal: controller.signal,
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const buf = await resp.arrayBuffer();
+    return decodeServicePredictions(buf);
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
-async function fetchDirectionRealtimeClientSide(routeId, dirKey, dirData) {
+function isValidGpsCoordinate(lat, lng) {
+  return (
+    typeof lat === "number" &&
+    typeof lng === "number" &&
+    !isNaN(lat) &&
+    !isNaN(lng) &&
+    lat >= -23.2 &&
+    lat <= -22.5 &&
+    lng >= -47.4 &&
+    lng <= -46.7
+  );
+}
+
+// ============================================================================
+// ESTADO GLOBAL & CONTROLE DE POLLING
+// ============================================================================
+const map = L.map("map", {
+  zoomControl: true,
+  preferCanvas: true,
+}).setView(CAMPINAS_CENTER, INITIAL_ZOOM);
+
+L.tileLayer(
+  `https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`,
+  {
+    maxZoom: 20,
+    attribution:
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  }
+).addTo(map);
+
+const routeLayerGroup = L.layerGroup().addTo(map);
+const pinsLayerGroup = L.layerGroup().addTo(map);
+const busesLayerGroup = L.layerGroup().addTo(map);
+let userGpsMarker = null;
+
+let transitData = null;
+let currentMode = "MORNING";
+let exploreRouteId = "330";
+let exploreDirection = "IDA";
+let realtimeDirections = {};
+let lastRealtimeSyncMs = 0;
+let deferredPwaPrompt = null;
+let boardedRide = null; // { routeId, direction, vehicleId, destStopId, boardedAtMs }
+let hasFiredArrivalAlert = false;
+
+let userForcedTracking = null;
+let pollingTimer = null;
+let smoothTimer = null;
+let isFetchingRealtime = false;
+
+// Rastreia a última vez que a previsão (eta) de cada veículo realmente mudou no servidor
+const vehicleLastChangeMap = new Map();
+const busMarkersByKey = new Map();
+
+// Elementos DOM
+const liveStatusText = document.getElementById("live-status-text");
+const livePulseDot = document.getElementById("live-pulse-dot");
+const liveClockEl = document.getElementById("live-clock");
+
+const tabMorning = document.getElementById("tab-morning");
+const tabAfternoon = document.getElementById("tab-afternoon");
+const tabExplore = document.getElementById("tab-explore");
+
+const commutePanel = document.getElementById("commute-panel");
+const explorePanel = document.getElementById("explore-panel");
+const activeRideBanner = document.getElementById("active-ride-banner");
+
+function recordVehicleChange(key, etaSec) {
+  const now = Date.now();
+  const prev = vehicleLastChangeMap.get(key);
+  if (!prev || prev.eta !== etaSec) {
+    vehicleLastChangeMap.set(key, { eta: etaSec, changedAtMs: now });
+    return now;
+  }
+  return prev.changedAtMs;
+}
+
+function isVehicleTelemetryStale(key, isLive) {
+  if (!isLive) return false;
+  const now = Date.now();
+  if (lastRealtimeSyncMs && now - lastRealtimeSyncMs >= STALE_THRESHOLD_MS) {
+    return true;
+  }
+  const rec = vehicleLastChangeMap.get(key);
+  return Boolean(rec && now - rec.changedAtMs >= STALE_THRESHOLD_MS);
+}
+
+/**
+ * Busca otimizada: consulta apenas os checkpoints essenciais (embarque, descida e fim)
+ * reduzindo ~50% o número de requisições por ciclo.
+ */
+async function fetchDirectionRealtimeClientSide(routeId, dirKey, dirData, essentialStopIds) {
   const serviceId = dirData.service_id;
   const stops = dirData.stops;
   const shape = dirData.shape;
   const cumDist = dirData.shape_cum_dist_m || stops.map(() => 0);
   const totalTravelSec = dirData.total_travel_time_sec;
   const totalDistM = cumDist[cumDist.length - 1] || 1;
-
   const nStops = stops.length;
-  const idxSet = new Set([0, Math.floor(nStops / 2), nStops - 1]);
+
+  const idxSet = new Set([nStops - 1]);
   stops.forEach((st, idx) => {
-    if (PRIORITY_STOP_IDS.has(st.stop_id)) idxSet.add(idx);
-    if (boardedRide && boardedRide.destStopId === st.stop_id) idxSet.add(idx);
+    if (essentialStopIds.has(st.stop_id)) idxSet.add(idx);
   });
+  if (idxSet.size < 2) {
+    idxSet.add(Math.floor(nStops / 2));
+  }
   const sampleIndices = Array.from(idxSet).sort((a, b) => a - b);
 
   const checkpointResults = await Promise.all(
@@ -268,6 +362,9 @@ async function fetchDirectionRealtimeClientSide(routeId, dirKey, dirData) {
       const tau = tCheck - sec;
       const isRt = Boolean(v.isRealTime);
 
+      // Prefere checkpoints futuros (sec >= 0) aos já ultrapassados (sec < 0)
+      const score = sec >= 0 ? sec : Math.abs(sec) + 600;
+
       let matchedKey = null;
       for (const [k, existing] of Object.entries(vehicleRuns)) {
         if (existing.vehicle_id === vid && Math.abs(existing.tau - tau) < 900) {
@@ -282,20 +379,20 @@ async function fetchDirectionRealtimeClientSide(routeId, dirKey, dirData) {
           vehicle_id: vid,
           tau,
           is_realtime: isRt,
-          checkpoint_sec: Math.abs(sec),
+          checkpoint_score: score,
           current_lat: v.currentLat,
           current_lng: v.currentLng,
         };
       } else {
         const ex = vehicleRuns[matchedKey];
-        if (v.currentLat && v.currentLng) {
+        if (isValidGpsCoordinate(v.currentLat, v.currentLng)) {
           ex.current_lat = v.currentLat;
           ex.current_lng = v.currentLng;
         }
-        if ((isRt && !ex.is_realtime) || (isRt === ex.is_realtime && Math.abs(sec) < ex.checkpoint_sec)) {
+        if ((isRt && !ex.is_realtime) || (isRt === ex.is_realtime && score < ex.checkpoint_score)) {
           ex.tau = tau;
           ex.is_realtime = isRt || ex.is_realtime;
-          ex.checkpoint_sec = Math.abs(sec);
+          ex.checkpoint_score = score;
         }
       }
     });
@@ -310,6 +407,7 @@ async function fetchDirectionRealtimeClientSide(routeId, dirKey, dirData) {
     const tau = run.tau;
     const isRt = run.is_realtime;
     const hasDirectGps = isValidGpsCoordinate(run.current_lat, run.current_lng);
+    const vehKey = `${routeId}_${dirKey}_${vid}`;
 
     if (tau >= -60 && tau <= totalTravelSec + 60) {
       const clampedTau = Math.max(0, Math.min(totalTravelSec, tau));
@@ -325,29 +423,25 @@ async function fetchDirectionRealtimeClientSide(routeId, dirKey, dirData) {
       const dtSeg = Math.max(1, stNext.travel_time_sec - stPrev.travel_time_sec);
       const alpha = Math.max(0, Math.min(1, (clampedTau - stPrev.travel_time_sec) / dtSeg));
       const distBusM = stPrev.dist_m + alpha * (stNext.dist_m - stPrev.dist_m);
-      
+
       let busLat, busLon, busBearing;
       if (hasDirectGps) {
-        // Prioridade 1: Coordenadas reais transmitidas pelo GPS do ônibus
         busLat = run.current_lat;
         busLon = run.current_lng;
         busBearing = computeBearing(busLat, busLon, stNext.lat, stNext.lon);
       } else {
-        // Posição calculada / extrapolada ao longo da geometria da linha (SEM PALAVRA GPS)
         const pos = interpolateAlongShape(shape, cumDist, distBusM);
         busLat = pos.lat;
         busLon = pos.lon;
         busBearing = pos.bearing;
       }
 
-      let statusLabel = "";
-      if (hasDirectGps) {
-        statusLabel = "📍 GPS • Posição Real Transmitida";
-      } else if (isRt) {
-        statusLabel = "Estimado na via • Cálculo";
-      } else {
-        statusLabel = "Programado na Tabela";
-      }
+      const etaNextSec = Math.max(0, Math.round(stNext.travel_time_sec - tau));
+      const changedAtMs = recordVehicleChange(vehKey, Math.round(tau / 5));
+
+      let statusLabel = "Programado na Tabela";
+      if (hasDirectGps) statusLabel = "📍 GPS • Posição Real Transmitida";
+      else if (isRt) statusLabel = "Estimado na via • Cálculo";
 
       activeVehicles.push({
         vehicle_id: vid,
@@ -357,7 +451,7 @@ async function fetchDirectionRealtimeClientSide(routeId, dirKey, dirData) {
         state: "IN_TRANSIT",
         is_realtime: isRt,
         has_direct_gps: hasDirectGps,
-        last_sync_ms: Date.now(),
+        last_change_ms: changedAtMs,
         status_label: statusLabel,
         lat: busLat,
         lon: busLon,
@@ -368,7 +462,7 @@ async function fetchDirectionRealtimeClientSide(routeId, dirKey, dirData) {
         current_stop_sequence: stPrev.sequence,
         next_stop_sequence: stNext.sequence,
         next_stop_name: stNext.name,
-        eta_next_stop_sec: Math.max(0, Math.round(stNext.travel_time_sec - tau)),
+        eta_next_stop_sec: etaNextSec,
         eta_final_sec: Math.max(0, Math.round(totalTravelSec - tau)),
       });
     } else if (!terminalAdded && tau >= -1500 && tau < -60) {
@@ -376,7 +470,6 @@ async function fetchDirectionRealtimeClientSide(routeId, dirKey, dirData) {
       const depInSec = Math.round(-tau);
       const depInMin = Math.max(1, Math.round(depInSec / 60));
       const stFirst = stops[0];
-      const hasDirectGps = isValidGpsCoordinate(run.current_lat, run.current_lng);
       activeVehicles.push({
         vehicle_id: vid,
         route_id: routeId,
@@ -385,7 +478,9 @@ async function fetchDirectionRealtimeClientSide(routeId, dirKey, dirData) {
         state: "AT_TERMINAL",
         is_realtime: isRt,
         has_direct_gps: hasDirectGps,
-        status_label: hasDirectGps ? `No Terminal (📍 GPS) • Sai em ${depInMin} min` : `No Terminal • Sai em ${depInMin} min`,
+        status_label: hasDirectGps
+          ? `No Terminal (📍 GPS) • Sai em ${depInMin} min`
+          : `No Terminal • Sai em ${depInMin} min`,
         lat: hasDirectGps ? run.current_lat : stFirst.lat,
         lon: hasDirectGps ? run.current_lng : stFirst.lon,
         bearing: 0,
@@ -409,19 +504,22 @@ async function fetchDirectionRealtimeClientSide(routeId, dirKey, dirData) {
   const stopPredictions = {};
   stops.forEach((st, sIdx) => {
     const direct = directPredsByIdx[sIdx];
-    let arrivals = [];
+    const arrivals = [];
     if (direct && direct.length > 0) {
       direct.forEach((v) => {
         const etaS = v.secondsUntilArrival ?? 0;
         if (etaS >= -20 && etaS <= 7200 && v.vehicleId) {
           const hasDirectGps = isValidGpsCoordinate(v.currentLat, v.currentLng);
+          const vehKey = `${routeId}_${dirKey}_${v.vehicleId}`;
+          recordVehicleChange(vehKey, Math.round(etaS / 5));
           arrivals.push({
+            route_id: routeId,
+            direction: dirKey,
             vehicle_id: v.vehicleId,
             eta_sec: Math.max(0, etaS),
             eta_min: Math.max(0, Math.round(etaS / 60)),
             is_realtime: Boolean(v.isRealTime),
             has_direct_gps: hasDirectGps,
-            last_sync_ms: Date.now(),
           });
         }
       });
@@ -432,12 +530,13 @@ async function fetchDirectionRealtimeClientSide(routeId, dirKey, dirData) {
         if (etaS >= -20 && etaS <= 7200) {
           const hasDirectGps = isValidGpsCoordinate(run.current_lat, run.current_lng);
           arrivals.push({
+            route_id: routeId,
+            direction: dirKey,
             vehicle_id: run.vehicle_id,
             eta_sec: Math.max(0, etaS),
             eta_min: Math.max(0, Math.round(etaS / 60)),
             is_realtime: run.is_realtime,
             has_direct_gps: hasDirectGps,
-            last_sync_ms: Date.now(),
           });
         }
       });
@@ -455,91 +554,19 @@ async function fetchDirectionRealtimeClientSide(routeId, dirKey, dirData) {
 }
 
 // ============================================================================
-// MAPA LEAFLET & INTERFACE DO USUÁRIO
+// ECONOMIA DE LIMITES, HORÁRIO DE PICO & BACKGROUND PAUSE
 // ============================================================================
-const map = L.map("map", {
-  zoomControl: true,
-  preferCanvas: true,
-}).setView(CAMPINAS_CENTER, INITIAL_ZOOM);
-
-L.tileLayer(`https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`, {
-  maxZoom: 20,
-  attribution:
-    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-}).addTo(map);
-
-const routeLayerGroup = L.layerGroup().addTo(map);
-const pinsLayerGroup = L.layerGroup().addTo(map);
-const busesLayerGroup = L.layerGroup().addTo(map);
-let userGpsMarker = null;
-
-// Estado
-let transitData = null;
-let currentMode = "MORNING";
-let exploreRouteId = "330";
-let exploreDirection = "IDA";
-let realtimeDirections = {};
-let lastRealtimeSyncMs = 0;
-let deferredPwaPrompt = null;
-let boardedRide = null; // { routeId, direction, vehicleId, destStopId, boardedAtMs }
-
-// Controle de Economia de Limites e Pausa Inteligente
-let userForcedTracking = null; // null = segue agenda automática; true = forçado ligado; false = forçado pausado
-let pollingTimer = null;
-const POLLING_INTERVAL_MS = 12000;
-
-const busMarkersByKey = new Map();
-
-// Elementos DOM
-const liveStatusText = document.getElementById("live-status-text");
-const livePulseDot = document.getElementById("live-pulse-dot");
-const liveClockEl = document.getElementById("live-clock");
-const lastSyncTimeEl = document.getElementById("last-sync-time");
-
-const tabMorning = document.getElementById("tab-morning");
-const tabAfternoon = document.getElementById("tab-afternoon");
-const tabExplore = document.getElementById("tab-explore");
-
-const commutePanel = document.getElementById("commute-panel");
-const explorePanel = document.getElementById("explore-panel");
-const activeRideBanner = document.getElementById("active-ride-banner");
-
-/**
- * Valida se as coordenadas recebidas são numéricas e dentro da região de Campinas.
- */
-function isValidGpsCoordinate(lat, lng) {
-  return (
-    typeof lat === "number" &&
-    typeof lng === "number" &&
-    !isNaN(lat) &&
-    !isNaN(lng) &&
-    lat >= -23.2 &&
-    lat <= -22.5 &&
-    lng >= -47.4 &&
-    lng <= -46.7
-  );
-}
-
-/**
- * Verifica se o horário atual está dentro da janela de estágio:
- * Segunda a Sexta: 06:25 às 08:15 (manhã) OU 15:00 às 16:30 (tarde)
- */
 function isAutoCommuteWindow(date = new Date()) {
   const day = date.getDay();
-  // 0 = Domingo, 6 = Sábado
   if (day === 0 || day === 6) return false;
-
   const minutes = date.getHours() * 60 + date.getMinutes();
-  // Manhã: 06:25 (385) às 08:15 (495)
-  const isMorning = minutes >= 385 && minutes <= 495;
-  // Tarde: 15:00 (900) às 16:30 (990)
-  const isAfternoon = minutes >= 900 && minutes <= 990;
-
+  const isMorning = minutes >= 385 && minutes <= 495; // 06:25 - 08:15
+  const isAfternoon = minutes >= 900 && minutes <= 990; // 15:00 - 16:30
   return isMorning || isAfternoon;
 }
 
 function isTrackingActive() {
-  if (boardedRide) return true; // Se o usuário está dentro de um ônibus, mantém o rastreamento ativo
+  if (boardedRide) return true;
   if (userForcedTracking !== null) return userForcedTracking;
   return isAutoCommuteWindow();
 }
@@ -558,7 +585,7 @@ function updateEcoBarAndStatus() {
     ecoBar?.classList.add("is-live-mode");
     if (boardedRide) {
       if (ecoIcon) ecoIcon.textContent = "🚍";
-      if (ecoTitle) ecoTitle.textContent = `Embarcado no #${boardedRide.vehicleId}`;
+      if (ecoTitle) ecoTitle.textContent = `Embarcado no ${boardedRide.routeId} #${boardedRide.vehicleId}`;
       if (ecoSubtitle) ecoSubtitle.textContent = "Acompanhando trajeto ao vivo";
     } else if (inWindow && userForcedTracking === null) {
       if (ecoIcon) ecoIcon.textContent = "🟢";
@@ -567,11 +594,11 @@ function updateEcoBarAndStatus() {
     } else {
       if (ecoIcon) ecoIcon.textContent = "⚡";
       if (ecoTitle) ecoTitle.textContent = "Radar Ligado Manualmente";
-      if (ecoSubtitle) ecoSubtitle.textContent = "Rastreamento ativado por você";
+      if (ecoSubtitle) ecoSubtitle.textContent = "Atualização ativa a cada 12s";
     }
 
     if (btnToggle) {
-      btnToggle.textContent = "⏸️ Pausar Radar";
+      btnToggle.textContent = "⏸️ Pausar";
       btnToggle.classList.add("active");
     }
     if (liveStatusText) liveStatusText.textContent = "Ao Vivo";
@@ -582,7 +609,7 @@ function updateEcoBarAndStatus() {
     if (ecoTitle) ecoTitle.textContent = "Radar em Pausa (Economia)";
     if (ecoSubtitle) ecoSubtitle.textContent = "Fora do horário para poupar limites e bateria";
     if (btnToggle) {
-      btnToggle.textContent = "▶️ Ligar Radar";
+      btnToggle.textContent = "▶️ Ligar";
       btnToggle.classList.remove("active");
     }
     if (liveStatusText) liveStatusText.textContent = "Pausado";
@@ -592,27 +619,38 @@ function updateEcoBarAndStatus() {
 
 function syncPollingState() {
   updateEcoBarAndStatus();
-  if (isTrackingActive()) {
+  const shouldRun = isTrackingActive() && !document.hidden;
+
+  if (shouldRun) {
     if (!pollingTimer) {
       pollingTimer = setInterval(fetchRealtimeData, POLLING_INTERVAL_MS);
+    }
+    if (!smoothTimer) {
+      smoothTimer = setInterval(tickSmoothVehicles, 1000);
     }
   } else {
     if (pollingTimer) {
       clearInterval(pollingTimer);
       pollingTimer = null;
     }
+    if (smoothTimer) {
+      clearInterval(smoothTimer);
+      smoothTimer = null;
+    }
   }
 }
 
 function toggleTracking() {
-  const current = isTrackingActive();
-  userForcedTracking = !current;
+  userForcedTracking = !isTrackingActive();
   syncPollingState();
   if (userForcedTracking) {
     fetchRealtimeData();
   }
 }
 
+// ============================================================================
+// MODO EMBARCADO ("ENTREI NESTE ÔNIBUS")
+// ============================================================================
 function loadBoardedRideFromStorage() {
   try {
     const raw = localStorage.getItem("radar_estagio_boarded_ride");
@@ -639,42 +677,55 @@ function saveBoardedRideToStorage() {
 }
 
 function getDefaultDestStopForLine(routeId, direction) {
-  if (routeId === "330" && direction === "VOLTA") return "af037fee-4677-11ed-98db-5adc55d213d0"; // Senador Saraiva 676
+  if (routeId === "330" && direction === "VOLTA") return "af037fee-4677-11ed-98db-5adc55d213d0"; // Saraiva
   if (routeId === "386" && direction === "VOLTA") return "af05d0b2-4677-11ed-98db-5adc55d213d0"; // Cristália
-  if (routeId === "382" && direction === "IDA") return "af04204f-4677-11ed-98db-5adc55d213d0"; // Benjamin Constant 1633
-  if (routeId === "330" && direction === "IDA") return "af0f6d7d-4677-11ed-98db-5adc55d213d0"; // Oxxo Romeu Tórtima 1550
+  if (routeId === "380" && direction === "VOLTA") return "af06019c-4677-11ed-98db-5adc55d213d0"; // Savegnago
+  if (routeId === "260" && direction === "IDA") return "af06019c-4677-11ed-98db-5adc55d213d0"; // Savegnago
+  if (routeId === "330" && direction === "IDA") return "af0f6d7d-4677-11ed-98db-5adc55d213d0"; // Oxxo Unicamp
   const dirData = transitData?.routes?.[routeId]?.directions?.[direction];
-  if (dirData && dirData.stops && dirData.stops.length > 0) {
-    return dirData.stops[dirData.stops.length - 1].stop_id;
-  }
-  return "";
+  return dirData?.stops?.length ? dirData.stops[dirData.stops.length - 1].stop_id : "";
 }
 
-let hasFiredArrivalAlert = false;
+function getSpeedScaleForRide(routeId, direction) {
+  for (const preset of Object.values(COMMUTE_PRESETS)) {
+    for (const st of [preset.step1, preset.step2]) {
+      if (st.routeId === routeId && st.direction === direction && st.speedScale) {
+        return st.speedScale;
+      }
+    }
+  }
+  return 1.0;
+}
 
 function boardBus(routeId, direction, vehicleId, destStopId) {
   hasFiredArrivalAlert = false;
-  // Solicita permissão silenciosamente para notificação no Android
   if ("Notification" in window && Notification.permission === "default") {
     Notification.requestPermission().catch(() => {});
   }
 
-  const targetDest = destStopId || getDefaultDestStopForLine(routeId, direction);
+  // Para a circular 380: se embarcou na IDA (Cristália), acompanha a descida na VOLTA (Savegnago)
+  let trackDir = String(direction);
+  if (String(routeId) === "380" && trackDir === "IDA" && destStopId === "af06019c-4677-11ed-98db-5adc55d213d0") {
+    trackDir = "VOLTA";
+  }
+
+  const targetDest = destStopId || getDefaultDestStopForLine(routeId, trackDir);
   boardedRide = {
     routeId: String(routeId),
-    direction: String(direction),
+    direction: trackDir,
     vehicleId: String(vehicleId),
     destStopId: targetDest,
     boardedAtMs: Date.now(),
   };
   saveBoardedRideToStorage();
   populateRideDestDropdown();
+  syncPollingState();
   updateActiveRideBanner();
   updateRealtimeCardsAndMarkers();
   fetchRealtimeData();
 
   const key = `${routeId}_${direction}_${vehicleId}`;
-  const marker = busMarkersByKey.get(key);
+  const marker = busMarkersByKey.get(key) || busMarkersByKey.get(`${routeId}_${trackDir}_${vehicleId}`);
   if (marker) {
     map.flyTo(marker.getLatLng(), 15, { duration: 0.6 });
   }
@@ -685,11 +736,16 @@ function leaveBus() {
   boardedRide = null;
   saveBoardedRideToStorage();
   if (activeRideBanner) activeRideBanner.style.display = "none";
+  syncPollingState();
   updateRealtimeCardsAndMarkers();
 }
 
 window.boardBusFromPopup = (routeId, direction, vehicleId) => {
-  boardBus(routeId, direction, vehicleId, null);
+  const dest =
+    routeId === "380"
+      ? "af06019c-4677-11ed-98db-5adc55d213d0"
+      : getDefaultDestStopForLine(routeId, direction);
+  boardBus(routeId, direction, vehicleId, dest);
   map.closePopup();
 };
 
@@ -697,59 +753,64 @@ function populateRideDestDropdown() {
   const selectEl = document.getElementById("ride-dest-select");
   if (!selectEl || !boardedRide || !transitData) return;
   const dirData = transitData.routes?.[boardedRide.routeId]?.directions?.[boardedRide.direction];
-  if (!dirData || !dirData.stops) return;
+  if (!dirData?.stops) return;
 
   selectEl.innerHTML = dirData.stops
     .map(
       (st) =>
-        `<option value="${st.stop_id}" ${st.stop_id === boardedRide.destStopId ? "selected" : ""}>${st.sequence}. ${st.name}</option>`
+        `<option value="${st.stop_id}" ${
+          st.stop_id === boardedRide.destStopId ? "selected" : ""
+        }>${st.sequence}. ${st.name}</option>`
     )
     .join("");
 }
 
-/**
- * Calcula de forma dinâmica (em tempo real via GPS Cittamobi + calibração de trânsito)
- * o tempo restante em segundos até o ponto de descida (destStopId).
- */
-function computeDynamicDestEtaSec(vehicleId, etaBoardSec, stepCfg, rtDir, dirData) {
-  const destStopId = stepCfg.alightStopId;
-  const boardStop = dirData?.stops?.find((s) => s.stop_id === stepCfg.boardStopId);
-  const destStop = dirData?.stops?.find((s) => s.stop_id === destStopId);
+function computeDynamicDestEtaSec(vehicleId, etaBoardSec, lineCfg, rtDir, dirData) {
+  const destStopId = lineCfg.alightStopId;
+  const alightDirKey = lineCfg.circularAlightDir || lineCfg.direction;
+  const alightRtDir =
+    alightDirKey !== lineCfg.direction
+      ? realtimeDirections[`${lineCfg.routeId}_${alightDirKey}`] || {}
+      : rtDir;
+  const alightDirData =
+    alightDirKey !== lineCfg.direction
+      ? transitData?.routes?.[lineCfg.routeId]?.directions?.[alightDirKey]
+      : dirData;
+
+  const boardStop = dirData?.stops?.find((s) => s.stop_id === lineCfg.boardStopId);
+  const destStop = alightDirData?.stops?.find((s) => s.stop_id === destStopId);
 
   const gtfsSegSec =
-    boardStop && destStop
+    alightDirKey === lineCfg.direction && boardStop && destStop
       ? Math.max(60, destStop.travel_time_sec - boardStop.travel_time_sec)
-      : stepCfg.gtfsBaseRideSec || stepCfg.rideTimeSec;
-  const trafficRatio = stepCfg.rideTimeSec / Math.max(1, gtfsSegSec);
+      : lineCfg.gtfsBaseRideSec || lineCfg.rideTimeSec;
+  const trafficRatio = lineCfg.rideTimeSec / Math.max(1, gtfsSegSec);
 
-  // 1) Verifica se o Cittamobi já tem previsão direta por GPS para este prefixo no ponto de descida
-  const directDestList = rtDir?.stop_predictions?.[destStopId] || [];
+  const directDestList = alightRtDir?.stop_predictions?.[destStopId] || [];
   const directMatch = directDestList.find((p) => p.vehicle_id === vehicleId);
 
   if (directMatch) {
-    // Se o ônibus ainda não passou no ponto de embarque, somamos o tempo até o embarque + o trecho calibrado
     if (etaBoardSec !== null && etaBoardSec > 0) {
-      const rawSegFromCittamobi = Math.max(60, directMatch.eta_sec - etaBoardSec);
-      const calibratedSeg = Math.round(rawSegFromCittamobi * Math.max(1, trafficRatio));
-      return etaBoardSec + calibratedSeg;
+      if (directMatch.eta_sec > etaBoardSec + 30) {
+        const rawSeg = Math.max(60, directMatch.eta_sec - etaBoardSec);
+        return etaBoardSec + Math.round(rawSeg * Math.max(1, trafficRatio));
+      }
+      return etaBoardSec + lineCfg.rideTimeSec;
     }
-    // Se o ônibus JÁ passou do ponto de embarque e está a caminho da descida:
     return Math.max(0, Math.round(directMatch.eta_sec * Math.max(1, trafficRatio * 0.95)));
   }
 
-  // 2) Se não estiver na lista curta do ponto de descida, calcula pela posição tau_sec do veículo na linha
-  const activeVeh = (rtDir?.active_vehicles || []).find((v) => v.vehicle_id === vehicleId);
+  const activeVeh = (alightRtDir?.active_vehicles || []).find((v) => v.vehicle_id === vehicleId);
   if (activeVeh && destStop) {
     const elapsedSec = lastRealtimeSyncMs ? Math.max(0, (Date.now() - lastRealtimeSyncMs) / 1000.0) : 0;
     const curTau = activeVeh.tau_sec + elapsedSec;
     if (etaBoardSec !== null && etaBoardSec > 0) {
-      return etaBoardSec + stepCfg.rideTimeSec;
+      return etaBoardSec + lineCfg.rideTimeSec;
     }
-    const remGtfsSec = Math.max(0, destStop.travel_time_sec - curTau);
-    return Math.round(remGtfsSec * Math.max(1, trafficRatio));
+    return Math.round(Math.max(0, destStop.travel_time_sec - curTau) * Math.max(1, trafficRatio));
   }
 
-  return (etaBoardSec || 0) + stepCfg.rideTimeSec;
+  return (etaBoardSec || 0) + lineCfg.rideTimeSec;
 }
 
 function updateActiveRideBanner() {
@@ -782,37 +843,32 @@ function updateActiveRideBanner() {
 
   const destStop =
     dirData.stops.find((s) => s.stop_id === destStopId) || dirData.stops[dirData.stops.length - 1];
-  const elapsedSec = lastRealtimeSyncMs ? Math.min(25, Math.max(0, (Date.now() - lastRealtimeSyncMs) / 1000.0)) : 0;
+  const elapsedSec = lastRealtimeSyncMs
+    ? Math.min(25, Math.max(0, (Date.now() - lastRealtimeSyncMs) / 1000.0))
+    : 0;
 
   const veh = (rtDir?.active_vehicles || []).find((v) => v.vehicle_id === vehicleId);
   const directDestPred = (rtDir?.stop_predictions?.[destStop.stop_id] || []).find(
     (p) => p.vehicle_id === vehicleId
   );
 
-  // Fator de calibração de pico para a linha 330 VOLTA de manhã (28 min reais vs 22 min tabela)
-  const isMorning330Peak =
-    routeId === "330" && direction === "VOLTA" && new Date().getHours() >= 6 && new Date().getHours() <= 9;
-  const speedScale = isMorning330Peak ? 1680 / 1336 : 1.0;
-
-  const isGpsStale = lastRealtimeSyncMs && Date.now() - lastRealtimeSyncMs >= 120000;
-  const staleTag = isGpsStale ? " ⚠️ Sinal pausado (+2m)" : "";
+  const speedScale = getSpeedScaleForRide(routeId, direction);
+  const vehKey = `${routeId}_${direction}_${vehicleId}`;
+  const isStale = isVehicleTelemetryStale(vehKey, Boolean(veh?.is_realtime || directDestPred?.is_realtime));
+  const staleTag = isStale ? " ⚠️ Sinal pausado (+2m)" : "";
 
   if (veh) {
     const curTau = veh.tau_sec + elapsedSec;
     const hasGps = Boolean(veh.has_direct_gps);
-    let statusDesc = "";
-    if (isGpsStale) {
-      statusDesc = "sinal pausado +2m";
-    } else if (hasGps) {
-      statusDesc = "📍 GPS Real";
-    } else if (veh.is_realtime) {
-      statusDesc = "Posição Estimada";
-    } else {
-      statusDesc = "Tabela";
-    }
-    titleEl.textContent = `🚌 No Ônibus ${routeId} • #${vehicleId} (${statusDesc})${staleTag}`;
+    const statusDesc = isStale
+      ? "sinal pausado +2m"
+      : hasGps
+      ? "📍 GPS Real"
+      : veh.is_realtime
+      ? "Posição Estimada"
+      : "Tabela";
+    titleEl.textContent = `🚌 Ônibus ${routeId} • #${vehicleId} (${statusDesc})${staleTag}`;
 
-    // Encontrar a próxima parada imediata na rua
     let nextStopObj = dirData.stops.find((s) => s.sequence === veh.next_stop_sequence) || dirData.stops[0];
     for (let k = 0; k < dirData.stops.length; k++) {
       if (dirData.stops[k].travel_time_sec >= curTau) {
@@ -825,32 +881,22 @@ function updateActiveRideBanner() {
     nextStopNameEl.textContent = `${nextStopObj.sequence}. ${nextStopObj.name}`;
     nextStopEtaEl.textContent = `${formatEtaSeconds(etaNextSec)} (${formatArrivalClockTime(etaNextSec)})`;
 
-    // Calcular tempo até o ponto de descida escolhido
-    let etaDestSec = 0;
-    if (directDestPred) {
-      etaDestSec = Math.max(0, Math.round((directDestPred.eta_sec - elapsedSec) * speedScale));
-    } else {
-      etaDestSec = Math.max(0, Math.round((destStop.travel_time_sec - curTau) * speedScale));
-    }
+    const etaDestSec = directDestPred
+      ? Math.max(0, Math.round((directDestPred.eta_sec - elapsedSec) * speedScale))
+      : Math.max(0, Math.round((destStop.travel_time_sec - curTau) * speedScale));
 
     const stopsRemaining = Math.max(0, destStop.sequence - nextStopObj.sequence + 1);
-    const pct = Math.max(
-      5,
-      Math.min(100, Math.round((nextStopObj.sequence / Math.max(1, destStop.sequence)) * 100))
-    );
+    const pct = Math.max(5, Math.min(100, Math.round((nextStopObj.sequence / Math.max(1, destStop.sequence)) * 100)));
     progressFillEl.style.width = `${pct}%`;
 
-    // Alerta de proximidade (Vibração e Notificação silenciosa quando faltar 1 parada ou <= 2 min)
     if (stopsRemaining <= 1 || etaDestSec <= 120) {
       if (!hasFiredArrivalAlert) {
         hasFiredArrivalAlert = true;
-        // Vibração nativa no celular (sem som)
         if ("vibrate" in navigator) {
           try {
             navigator.vibrate([400, 250, 400, 250, 600]);
           } catch {}
         }
-        // Notificação nativa no celular (sem som, silenciosa)
         if ("Notification" in window && Notification.permission === "granted") {
           try {
             new Notification("🔔 Prepare-se para descer!", {
@@ -860,7 +906,6 @@ function updateActiveRideBanner() {
           } catch {}
         }
       }
-
       stopsLeftEl.textContent = "🔔 Desça na próxima parada!";
       if (stopsRemaining === 0 || etaDestSec <= 25) {
         destClockEl.textContent = "Agora";
@@ -877,8 +922,8 @@ function updateActiveRideBanner() {
   } else if (directDestPred) {
     const etaDestSec = Math.max(0, Math.round((directDestPred.eta_sec - elapsedSec) * speedScale));
     const hasGps = Boolean(directDestPred.has_direct_gps);
-    const statusDesc = isGpsStale ? "sinal pausado +2m" : hasGps ? "📍 GPS Real" : "Estimado";
-    titleEl.textContent = `🚌 No Ônibus ${routeId} • #${vehicleId} (${statusDesc})${staleTag}`;
+    const statusDesc = isStale ? "sinal pausado +2m" : hasGps ? "📍 GPS Real" : "Estimado";
+    titleEl.textContent = `🚌 Ônibus ${routeId} • #${vehicleId} (${statusDesc})${staleTag}`;
     nextStopNameEl.textContent = `Rumo a ${destStop.name}`;
     nextStopEtaEl.textContent = formatEtaSeconds(etaDestSec);
     progressFillEl.style.width = "65%";
@@ -886,15 +931,18 @@ function updateActiveRideBanner() {
     destClockEl.textContent = `~${formatArrivalClockTime(etaDestSec)}`;
     destCountdownEl.textContent = `(${formatEtaSeconds(etaDestSec)})`;
   } else {
-    titleEl.textContent = `🚌 No Ônibus ${routeId} • #${vehicleId}${staleTag}`;
+    titleEl.textContent = `🚌 Ônibus ${routeId} • #${vehicleId}${staleTag}`;
     nextStopNameEl.textContent = "Sincronizando posição na via...";
     nextStopEtaEl.textContent = "Aguarde";
   }
 }
 
+// ============================================================================
+// UTILITÁRIOS DE TEMPO, GEOMETRIA E TEMA
+// ============================================================================
 function updateClock() {
-  const now = new Date();
-  liveClockEl.textContent = now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  if (!liveClockEl) return;
+  liveClockEl.textContent = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
 
 function formatEtaSeconds(sec) {
@@ -904,8 +952,10 @@ function formatEtaSeconds(sec) {
 }
 
 function formatArrivalClockTime(offsetSeconds) {
-  const dt = new Date(Date.now() + offsetSeconds * 1000);
-  return dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return new Date(Date.now() + offsetSeconds * 1000).toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function computeBearing(lat1, lon1, lat2, lon2) {
@@ -944,14 +994,12 @@ function interpolateAlongShape(shape, cumDist, targetDistM) {
 function applyAutoDarkMode() {
   const curHour = new Date().getHours();
   const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-  const isNight = curHour < 7 || curHour >= 18;
-  if (prefersDark || isNight) {
-    document.body.classList.add("dark-theme");
-  } else {
-    document.body.classList.remove("dark-theme");
-  }
+  document.body.classList.toggle("dark-theme", prefersDark || curHour < 7 || curHour >= 18);
 }
 
+// ============================================================================
+// INICIALIZAÇÃO & FETCH DE TEMPO REAL
+// ============================================================================
 async function initApp() {
   updateClock();
   setInterval(updateClock, 1000);
@@ -982,55 +1030,74 @@ async function initApp() {
     syncActiveModeTabs();
     renderActiveView(true);
 
-    // Atualização inicial única
     await fetchRealtimeData();
-
-    // Sincroniza estado de economia e inicia polling periódico se ativo
     syncPollingState();
 
-    // Verifica a cada 20 segundos se entrou ou saiu do horário de pico (Seg-Sex 6h25-8h15 e 15h-16h30)
+    // Reavalia janela automática a cada 20s
     setInterval(() => {
-      syncPollingState();
+      if (!document.hidden) syncPollingState();
     }, 20000);
 
-    setInterval(tickSmoothVehicles, 1000);
+    // Pausa automaticamente quando tela apaga / vai para background e atualiza ao voltar
+    document.addEventListener("visibilitychange", () => {
+      syncPollingState();
+      if (!document.hidden && isTrackingActive()) {
+        fetchRealtimeData();
+      }
+    });
   } catch (err) {
     console.error("Erro ao carregar dados:", err);
     if (liveStatusText) liveStatusText.textContent = "Erro";
   }
 }
 
+function collectDirectionsToFetch() {
+  const mapPairs = new Map(); // "routeId_dirKey" -> { routeId, dirKey, stopIds: Set }
+  const addTarget = (rId, dKey, stopIds = []) => {
+    if (!transitData?.routes?.[rId]?.directions?.[dKey]) return;
+    const k = `${rId}_${dKey}`;
+    if (!mapPairs.has(k)) {
+      mapPairs.set(k, { routeId: rId, dirKey: dKey, stopIds: new Set() });
+    }
+    const entry = mapPairs.get(k);
+    stopIds.forEach((id) => {
+      if (id) entry.stopIds.add(id);
+    });
+  };
+
+  if (currentMode === "EXPLORE") {
+    addTarget(exploreRouteId, exploreDirection);
+  } else {
+    const preset = COMMUTE_PRESETS[currentMode];
+    [preset.step1, preset.step2].forEach((st) => {
+      addTarget(st.routeId, st.direction, [st.boardStopId, st.circularAlightDir ? null : st.alightStopId]);
+      if (st.circularAlightDir) {
+        addTarget(st.routeId, st.circularAlightDir, [st.alightStopId]);
+      }
+      (st.altLines || []).forEach((alt) => {
+        addTarget(alt.routeId, alt.direction, [alt.boardStopId, alt.alightStopId]);
+      });
+    });
+  }
+
+  if (boardedRide) {
+    addTarget(boardedRide.routeId, boardedRide.direction, [boardedRide.destStopId]);
+  }
+
+  return Array.from(mapPairs.values());
+}
+
 async function fetchRealtimeData() {
-  if (!transitData || !transitData.routes) return;
+  if (!transitData?.routes || isFetchingRealtime) return;
+  isFetchingRealtime = true;
   try {
     if (liveStatusText) liveStatusText.textContent = "Sincronizando...";
 
-    const pairKeySet = new Set();
-    const pairsToFetch = [];
-    const addPair = (rId, dKey) => {
-      const k = `${rId}_${dKey}`;
-      if (!pairKeySet.has(k) && transitData.routes[rId]?.directions?.[dKey]) {
-        pairKeySet.add(k);
-        pairsToFetch.push([rId, dKey]);
-      }
-    };
-
-    if (currentMode === "EXPLORE") {
-      addPair(exploreRouteId, exploreDirection);
-    } else {
-      const preset = COMMUTE_PRESETS[currentMode];
-      addPair(preset.step1.routeId, preset.step1.direction);
-      addPair(preset.step2.routeId, preset.step2.direction);
-    }
-
-    if (boardedRide) {
-      addPair(boardedRide.routeId, boardedRide.direction);
-    }
-
+    const targets = collectDirectionsToFetch();
     const results = await Promise.all(
-      pairsToFetch.map(async ([rId, dKey]) => {
-        const dData = transitData.routes[rId].directions[dKey];
-        return fetchDirectionRealtimeClientSide(rId, dKey, dData);
+      targets.map(({ routeId, dirKey, stopIds }) => {
+        const dData = transitData.routes[routeId].directions[dirKey];
+        return fetchDirectionRealtimeClientSide(routeId, dirKey, dData, stopIds);
       })
     );
 
@@ -1043,23 +1110,16 @@ async function fetchRealtimeData() {
     updateActiveRideBanner();
     updateRealtimeCardsAndMarkers();
   } catch (e) {
-    console.warn("Tentando fallback local /api/realtime:", e);
-    try {
-      const res = await fetch("/api/realtime?all=1");
-      const data = await res.json();
-      if (data.status === "ok" && data.directions) {
-        realtimeDirections = data.directions;
-        lastRealtimeSyncMs = Date.now();
-        updateEcoBarAndStatus();
-        updateActiveRideBanner();
-        updateRealtimeCardsAndMarkers();
-      }
-    } catch {
-      if (liveStatusText) liveStatusText.textContent = "Offline";
-    }
+    console.warn("Falha ao sincronizar com Cittamobi:", e);
+    if (liveStatusText) liveStatusText.textContent = "Sem rede";
+  } finally {
+    isFetchingRealtime = false;
   }
 }
 
+// ============================================================================
+// RENDERIZAÇÃO DE ABAS, MAPA E PINS COMPACTOS
+// ============================================================================
 function syncActiveModeTabs() {
   tabMorning.classList.toggle("active", currentMode === "MORNING");
   tabAfternoon.classList.toggle("active", currentMode === "AFTERNOON");
@@ -1091,11 +1151,11 @@ function renderCommutePreset(preset, shouldFitBounds) {
   const s1 = preset.step1;
   const s1Chip = document.getElementById("step1-line-chip");
   if (s1Chip) {
-    s1Chip.textContent = s1.routeId;
+    s1Chip.textContent = s1.lineLabel;
     s1Chip.style.backgroundColor = s1.color;
   }
   const s1Board = document.getElementById("step1-board-title");
-  if (s1Board) s1Board.textContent = s1.boardTitle.replace(/\s*\(.*?\)\s*/g, "");
+  if (s1Board) s1Board.textContent = s1.boardTitle;
   const s1Habitual = document.getElementById("step1-habitual");
   if (s1Habitual) s1Habitual.innerHTML = s1.habitualHtml;
   const s1Alight = document.getElementById("step1-alight-title");
@@ -1107,11 +1167,11 @@ function renderCommutePreset(preset, shouldFitBounds) {
   const s2 = preset.step2;
   const s2Chip = document.getElementById("step2-line-chip");
   if (s2Chip) {
-    s2Chip.textContent = s2.routeId;
+    s2Chip.textContent = s2.lineLabel;
     s2Chip.style.backgroundColor = s2.color;
   }
   const s2Board = document.getElementById("step2-board-title");
-  if (s2Board) s2Board.textContent = s2.boardTitle.replace(/\s*\(.*?\)\s*/g, "");
+  if (s2Board) s2Board.textContent = s2.boardTitle;
   const s2Habitual = document.getElementById("step2-habitual");
   if (s2Habitual) s2Habitual.innerHTML = s2.habitualHtml;
   const s2Alight = document.getElementById("step2-alight-title");
@@ -1132,48 +1192,69 @@ function renderCommutePreset(preset, shouldFitBounds) {
   }
 
   if (shouldFitBounds && boundsGroup.getLayers().length > 0) {
-    map.fitBounds(boundsGroup.getBounds(), { padding: [35, 35] });
+    map.fitBounds(boundsGroup.getBounds(), { padding: [32, 32] });
   }
 }
 
 function drawCommuteLegOnMap(stepCfg, numBoard, numAlight, boundsGroup) {
   const route = transitData.routes[stepCfg.routeId];
   if (!route) return {};
-  const dirData = route.directions[stepCfg.direction];
-  if (!dirData) return {};
+  const boardDirData = route.directions[stepCfg.direction];
+  const alightDirData = stepCfg.circularAlightDir
+    ? route.directions[stepCfg.circularAlightDir]
+    : boardDirData;
+  if (!boardDirData || !alightDirData) return {};
 
-  const boardStop = dirData.stops.find((s) => s.stop_id === stepCfg.boardStopId) || dirData.stops[0];
+  const boardStop = boardDirData.stops.find((s) => s.stop_id === stepCfg.boardStopId) || boardDirData.stops[0];
   const alightStop =
-    dirData.stops.find((s) => s.stop_id === stepCfg.alightStopId) || dirData.stops[dirData.stops.length - 1];
+    alightDirData.stops.find((s) => s.stop_id === stepCfg.alightStopId) ||
+    alightDirData.stops[alightDirData.stops.length - 1];
 
-  const iStart = Math.min(boardStop.shape_index, alightStop.shape_index);
-  const iEnd = Math.max(boardStop.shape_index, alightStop.shape_index);
-
-  if (iStart > 0) {
-    const approachShape = dirData.shape.slice(0, iStart + 1);
-    L.polyline(approachShape, {
-      color: stepCfg.color,
-      weight: 3.5,
-      opacity: 0.38,
-      dashArray: "6, 8",
-    }).addTo(routeLayerGroup);
-  }
-
-  const rideShape = dirData.shape.slice(iStart, iEnd + 1);
-  if (rideShape.length > 0) {
-    L.polyline(rideShape, {
-      color: "#ffffff",
-      weight: 9,
-      opacity: 0.92,
-    }).addTo(routeLayerGroup);
-
-    const activeLine = L.polyline(rideShape, {
-      color: stepCfg.color,
-      weight: 5.5,
-      opacity: 0.96,
-    }).addTo(routeLayerGroup);
-
-    boundsGroup.addLayer(activeLine);
+  if (stepCfg.circularAlightDir) {
+    // Linha circular (ex: 380): trecho final da IDA + trecho inicial da VOLTA até a descida
+    const approachShape = boardDirData.shape.slice(0, boardStop.shape_index + 1);
+    if (approachShape.length > 1) {
+      L.polyline(approachShape, {
+        color: stepCfg.color,
+        weight: 3,
+        opacity: 0.35,
+        dashArray: "6, 8",
+      }).addTo(routeLayerGroup);
+    }
+    const rideShape = [
+      ...boardDirData.shape.slice(boardStop.shape_index),
+      ...alightDirData.shape.slice(0, alightStop.shape_index + 1),
+    ];
+    if (rideShape.length > 1) {
+      L.polyline(rideShape, { color: "#ffffff", weight: 8.5, opacity: 0.9 }).addTo(routeLayerGroup);
+      const activeLine = L.polyline(rideShape, {
+        color: stepCfg.color,
+        weight: 5,
+        opacity: 0.96,
+      }).addTo(routeLayerGroup);
+      boundsGroup.addLayer(activeLine);
+    }
+  } else {
+    const iStart = Math.min(boardStop.shape_index, alightStop.shape_index);
+    const iEnd = Math.max(boardStop.shape_index, alightStop.shape_index);
+    if (iStart > 0) {
+      L.polyline(boardDirData.shape.slice(0, iStart + 1), {
+        color: stepCfg.color,
+        weight: 3,
+        opacity: 0.35,
+        dashArray: "6, 8",
+      }).addTo(routeLayerGroup);
+    }
+    const rideShape = boardDirData.shape.slice(iStart, iEnd + 1);
+    if (rideShape.length > 1) {
+      L.polyline(rideShape, { color: "#ffffff", weight: 8.5, opacity: 0.9 }).addTo(routeLayerGroup);
+      const activeLine = L.polyline(rideShape, {
+        color: stepCfg.color,
+        weight: 5,
+        opacity: 0.96,
+      }).addTo(routeLayerGroup);
+      boundsGroup.addLayer(activeLine);
+    }
   }
 
   const boardLatLng = [boardStop.lat, boardStop.lon];
@@ -1188,8 +1269,8 @@ function drawCommuteLegOnMap(stepCfg, numBoard, numAlight, boundsGroup) {
 function addNumberedCommutePin(latlng, numberStr, badgeText, bgColor, fullAddress) {
   const icon = L.divIcon({
     className: "commute-pin-icon",
-    iconSize: [220, 28],
-    iconAnchor: [14, 14],
+    iconSize: null,
+    iconAnchor: [12, 12],
     html: `
       <div class="commute-pin-wrap">
         <div class="commute-pin-circle" style="background:${bgColor}">${numberStr}</div>
@@ -1198,191 +1279,227 @@ function addNumberedCommutePin(latlng, numberStr, badgeText, bgColor, fullAddres
     `,
   });
 
-  const m = L.marker(latlng, { icon, zIndexOffset: 800 }).addTo(pinsLayerGroup);
+  const m = L.marker(latlng, { icon, zIndexOffset: 750 }).addTo(pinsLayerGroup);
   m.bindPopup(`<strong>${badgeText}</strong><br><span style="font-size:0.78rem;color:#475569">${fullAddress}</span>`);
 }
 
+// ============================================================================
+// CARDS DE PREVISÃO (COM SUPORTE A MÚLTIPLAS LINHAS NO MESMO PONTO: 380 + 260)
+// ============================================================================
 function updateRealtimeCardsAndMarkers() {
   if (!transitData) return;
 
   if (currentMode === "EXPLORE") {
     const dirKey = `${exploreRouteId}_${exploreDirection}`;
     const rtDir = realtimeDirections[dirKey];
-    renderExploreActiveBuses(rtDir ? rtDir.active_vehicles || [] : []);
-    renderBusMarkersOnMap(rtDir ? rtDir.active_vehicles || [] : []);
+    renderExploreActiveBuses(rtDir?.active_vehicles || []);
+    renderBusMarkersOnMap(rtDir?.active_vehicles || []);
     return;
   }
 
   const preset = COMMUTE_PRESETS[currentMode];
-  const s1Key = `${preset.step1.routeId}_${preset.step1.direction}`;
-  const s2Key = `${preset.step2.routeId}_${preset.step2.direction}`;
+  const s1Preds = collectStepPredictions(preset.step1);
+  const s2Preds = collectStepPredictions(preset.step2);
 
-  const rt1 = realtimeDirections[s1Key] || {};
-  const rt2 = realtimeDirections[s2Key] || {};
+  renderStepLiveEtas("step1-live-etas", s1Preds, preset.step1);
+  renderStepLiveEtas("step2-live-etas", s2Preds, preset.step2);
+  updateTransferSyncStatus(s1Preds, s2Preds, preset);
 
-  const preds1 = (rt1.stop_predictions && rt1.stop_predictions[preset.step1.boardStopId]) || [];
-  const preds2 = (rt2.stop_predictions && rt2.stop_predictions[preset.step2.boardStopId]) || [];
+  // Coleta ônibus ativos de todas as linhas exibidas no modo atual (sem duplicar)
+  const combinedBuses = [];
+  const seenKeys = new Set();
+  const addVehiclesFrom = (rId, dKey) => {
+    const rt = realtimeDirections[`${rId}_${dKey}`];
+    (rt?.active_vehicles || []).forEach((v) => {
+      const k = `${v.route_id}_${v.direction}_${v.vehicle_id}`;
+      if (!seenKeys.has(k)) {
+        seenKeys.add(k);
+        combinedBuses.push(v);
+      }
+    });
+  };
 
-  renderStepLiveEtas("step1-live-etas", preds1, preset.step1, s1Key, rt1);
-  renderStepLiveEtas("step2-live-etas", preds2, preset.step2, s2Key, rt2);
-  updateTransferSyncStatus(preds1, preds2, preset, rt1);
+  [preset.step1, preset.step2].forEach((st) => {
+    addVehiclesFrom(st.routeId, st.direction);
+    if (st.circularAlightDir) addVehiclesFrom(st.routeId, st.circularAlightDir);
+    (st.altLines || []).forEach((alt) => addVehiclesFrom(alt.routeId, alt.direction));
+  });
 
-  const combinedBuses = [...(rt1.active_vehicles || []), ...(rt2.active_vehicles || [])];
   renderBusMarkersOnMap(combinedBuses);
 }
 
-function renderStepLiveEtas(containerId, preds, stepCfg, dirKey, rtDir) {
+function collectStepPredictions(stepCfg) {
+  const all = [];
+  const lineConfigs = [
+    stepCfg,
+    ...(stepCfg.altLines || []).map((alt) => ({
+      ...stepCfg,
+      ...alt,
+      circularAlightDir: null,
+    })),
+  ];
+
+  lineConfigs.forEach((cfg) => {
+    const rtDir = realtimeDirections[`${cfg.routeId}_${cfg.direction}`] || {};
+    const preds = rtDir.stop_predictions?.[cfg.boardStopId] || [];
+    preds.forEach((p) => {
+      all.push({ ...p, _cfg: cfg, _rtDir: rtDir });
+    });
+  });
+
+  all.sort((a, b) => a.eta_sec - b.eta_sec);
+  return all;
+}
+
+function renderStepLiveEtas(containerId, preds, stepCfg) {
   const container = document.getElementById(containerId);
   if (!container) return;
 
-  const dirData = transitData?.routes?.[stepCfg.routeId]?.directions?.[stepCfg.direction];
-  const boardStop = dirData?.stops?.find((s) => s.stop_id === stepCfg.boardStopId);
-  const alightStop = dirData?.stops?.find((s) => s.stop_id === stepCfg.alightStopId);
-
-  // Também inclui ônibus que JÁ acabaram de passar pelo ponto de embarque e estão em trânsito rumo à descida!
-  const approachingIds = new Set((preds || []).map((p) => p.vehicle_id));
-  const inTransitVehicles = [];
-
-  if (boardStop && alightStop && rtDir?.active_vehicles) {
-    rtDir.active_vehicles.forEach((v) => {
-      if (
-        v.state === "IN_TRANSIT" &&
-        !approachingIds.has(v.vehicle_id) &&
-        v.tau_sec >= boardStop.travel_time_sec - 45 &&
-        v.tau_sec <= alightStop.travel_time_sec - 30
-      ) {
-        inTransitVehicles.push(v);
-      }
-    });
-  }
-
+  const hasMultipleLines = Boolean(stepCfg.altLines && stepCfg.altLines.length > 0);
   const rowsHtml = [];
 
-  // 1) Ônibus já na via entre o embarque e a descida (ex: você acabou de entrar no #3275)
-  inTransitVehicles.slice(0, 2).forEach((v) => {
-    const hasGps = Boolean(v.has_direct_gps);
-    const isLive = Boolean(v.is_realtime);
-    const isStale = (hasGps || isLive) && (Date.now() - (v.last_sync_ms || lastRealtimeSyncMs) >= 120000);
-    const isBoardedThis =
-      boardedRide &&
-      boardedRide.routeId === stepCfg.routeId &&
-      boardedRide.direction === stepCfg.direction &&
-      boardedRide.vehicleId === v.vehicle_id;
+  // 1) Ônibus já em trânsito entre embarque e descida (ex: você acabou de embarcar)
+  const approachingIds = new Set(preds.map((p) => `${p.route_id}_${p.vehicle_id}`));
+  const primaryDirKey = stepCfg.circularAlightDir || stepCfg.direction;
+  const primaryDirData = transitData?.routes?.[stepCfg.routeId]?.directions?.[primaryDirKey];
+  const primaryRtDir = realtimeDirections[`${stepCfg.routeId}_${primaryDirKey}`] || {};
+  const boardStop = primaryDirData?.stops?.find((s) => s.stop_id === stepCfg.boardStopId);
+  const alightStop = primaryDirData?.stops?.find((s) => s.stop_id === stepCfg.alightStopId);
 
-    const etaDestSec = computeDynamicDestEtaSec(v.vehicle_id, null, stepCfg, rtDir, dirData);
-    const arrivalAtDestClock = formatArrivalClockTime(etaDestSec);
-    const busKey = `${dirKey}_${v.vehicle_id}`;
+  if (alightStop && primaryRtDir.active_vehicles) {
+    const minTau = boardStop ? boardStop.travel_time_sec - 45 : -10;
+    primaryRtDir.active_vehicles
+      .filter(
+        (v) =>
+          v.state === "IN_TRANSIT" &&
+          !approachingIds.has(`${v.route_id}_${v.vehicle_id}`) &&
+          v.tau_sec >= minTau &&
+          v.tau_sec <= alightStop.travel_time_sec - 20
+      )
+      .slice(0, 1)
+      .forEach((v) => {
+        const hasGps = Boolean(v.has_direct_gps);
+        const isLive = Boolean(v.is_realtime);
+        const vehKey = `${v.route_id}_${v.direction}_${v.vehicle_id}`;
+        const isStale = isVehicleTelemetryStale(vehKey, hasGps || isLive);
+        const isBoardedThis =
+          boardedRide &&
+          boardedRide.routeId === v.route_id &&
+          boardedRide.vehicleId === v.vehicle_id;
 
-    let statusText = "";
-    if (isBoardedThis) {
-      statusText = isStale ? "✅ Embarcado (⚠️ sinal pausado +2m)" : (hasGps ? "✅ Embarcado (📍 GPS Real)" : "✅ Embarcado (Estimado na via)");
-    } else if (isStale) {
-      statusText = "⚠️ Sinal pausado (+2 min) • Estimado";
-    } else if (hasGps) {
-      statusText = "📍 GPS • Posição Real do Ônibus";
-    } else if (isLive) {
-      statusText = "Estimado na via (Cálculo da linha)";
-    } else {
-      statusText = "Programado na Tabela";
-    }
+        const etaDestSec = computeDynamicDestEtaSec(
+          v.vehicle_id,
+          null,
+          { ...stepCfg, direction: primaryDirKey, circularAlightDir: null },
+          primaryRtDir,
+          primaryDirData
+        );
+        const arrivalAtDestClock = formatArrivalClockTime(etaDestSec);
 
-    let badgeClass = "eta-bus-badge";
-    if (hasGps) badgeClass += " gps";
-    else if (isLive) badgeClass += " calc";
+        const statusText = isBoardedThis
+          ? isStale
+            ? "✅ Embarcado (⚠️ +2m)"
+            : hasGps
+            ? "✅ Embarcado (📍 GPS)"
+            : "✅ Embarcado (na via)"
+          : isStale
+          ? "⚠️ Sinal pausado (+2m)"
+          : hasGps
+          ? "📍 GPS • Rumo à descida"
+          : isLive
+          ? "Na via • Rumo à descida"
+          : "Programado na via";
 
-    rowsHtml.push(`
-      <div class="eta-row-card ${hasGps ? "is-gps-real" : isLive ? "is-calc" : ""} ${isStale ? "is-stale" : ""} ${isBoardedThis ? "is-boarded" : ""}" data-bus-key="${busKey}">
-        <div class="eta-bus-left">
-          <span class="${badgeClass}">#${v.vehicle_id}${hasGps ? " 📍GPS" : ""}</span>
-          <div class="eta-bus-desc">
-            <span class="eta-bus-status">${statusText}</span>
-            <span class="eta-bus-sub">Próx: <strong>${v.next_stop_name}</strong> &rarr; Desce às <strong>~${arrivalAtDestClock}</strong> (${formatEtaSeconds(etaDestSec)})</span>
+        const badgeClass = `eta-bus-badge${hasGps ? " gps" : isLive ? " calc" : ""}`;
+        const linePillHtml = hasMultipleLines
+          ? `<span class="eta-line-mini" style="background:${stepCfg.color}">${v.route_id}</span>`
+          : "";
+
+        rowsHtml.push(`
+          <div class="eta-row-card ${hasGps ? "is-gps-real" : ""} ${isStale ? "is-stale" : ""} ${
+          isBoardedThis ? "is-boarded" : ""
+        }" data-bus-key="${vehKey}">
+            <div class="eta-bus-left">
+              ${linePillHtml}
+              <span class="${badgeClass}">#${v.vehicle_id}${hasGps ? " GPS" : ""}</span>
+              <div class="eta-bus-desc">
+                <span class="eta-bus-status">${statusText}</span>
+                <span class="eta-bus-sub">Próx: <strong>${v.next_stop_name}</strong> &rarr; Desce <strong>~${arrivalAtDestClock}</strong></span>
+              </div>
+            </div>
+            <div class="eta-right-stack">
+              <button type="button" class="btn-board-bus ${isBoardedThis ? "boarded-active" : ""}"
+                data-board-route="${v.route_id}" data-board-dir="${v.direction}"
+                data-board-vid="${v.vehicle_id}" data-board-dest="${stepCfg.alightStopId}">
+                ${isBoardedThis ? "✓ Embarcado" : "🚍 Entrei"}
+              </button>
+            </div>
           </div>
-        </div>
-        <div class="eta-right-stack">
-          <button
-            type="button"
-            class="btn-board-bus ${isBoardedThis ? "boarded-active" : ""}"
-            data-board-route="${stepCfg.routeId}"
-            data-board-dir="${stepCfg.direction}"
-            data-board-vid="${v.vehicle_id}"
-            data-board-dest="${stepCfg.alightStopId}"
-          >
-            ${isBoardedThis ? "✓ Embarcado" : "🚍 Entrei neste"}
-          </button>
-        </div>
-      </div>
-    `);
-  });
+        `);
+      });
+  }
 
-  // 2) Próximos ônibus chegando no ponto de embarque
-  (preds || []).slice(0, 3).forEach((p) => {
-    const matchingVeh = (rtDir?.active_vehicles || []).find((v) => v.vehicle_id === p.vehicle_id);
+  // 2) Próximos ônibus chegando no ponto de embarque (380 + 260 ordenados por ETA)
+  preds.slice(0, hasMultipleLines ? 4 : 3).forEach((p) => {
+    const cfg = p._cfg;
+    const rtDir = p._rtDir;
+    const dirData = transitData?.routes?.[cfg.routeId]?.directions?.[cfg.direction];
+    const matchingVeh = (rtDir.active_vehicles || []).find((v) => v.vehicle_id === p.vehicle_id);
     const hasGps = Boolean(p.has_direct_gps || matchingVeh?.has_direct_gps);
     const isLive = Boolean(p.is_realtime);
-    const isStale = (hasGps || isLive) && (Date.now() - (p.last_sync_ms || lastRealtimeSyncMs) >= 120000);
+    const vehKey = `${cfg.routeId}_${cfg.direction}_${p.vehicle_id}`;
+    const isStale = isVehicleTelemetryStale(vehKey, hasGps || isLive);
     const isBoardedThis =
       boardedRide &&
-      boardedRide.routeId === stepCfg.routeId &&
-      boardedRide.direction === stepCfg.direction &&
+      boardedRide.routeId === cfg.routeId &&
       boardedRide.vehicleId === p.vehicle_id;
 
-    const etaDestSec = computeDynamicDestEtaSec(p.vehicle_id, p.eta_sec, stepCfg, rtDir, dirData);
+    const etaDestSec = computeDynamicDestEtaSec(p.vehicle_id, p.eta_sec, cfg, rtDir, dirData);
     const arrivalAtBoardClock = formatArrivalClockTime(p.eta_sec);
     const arrivalAtDestClock = formatArrivalClockTime(etaDestSec);
-    const busKey = `${dirKey}_${p.vehicle_id}`;
 
-    let statusText = "";
-    if (isBoardedThis) {
-      statusText = isStale ? "✅ Embarcado (⚠️ sinal pausado +2m)" : (hasGps ? "✅ Embarcado (📍 GPS Real)" : "✅ Embarcado (Estimado)");
-    } else if (isStale) {
-      statusText = "⚠️ Sinal pausado (+2 min) • Estimado";
-    } else if (hasGps) {
-      statusText = "📍 GPS • Posição Real do Ônibus";
-    } else if (isLive) {
-      statusText = "Estimado na via (Cálculo por tempo)";
-    } else {
-      statusText = "Programado na Tabela";
-    }
+    const statusText = isBoardedThis
+      ? isStale
+        ? "✅ Embarcado (⚠️ +2m)"
+        : hasGps
+        ? "✅ Embarcado (📍 GPS)"
+        : "✅ Embarcado"
+      : isStale
+      ? "⚠️ Sinal pausado (+2m)"
+      : hasGps
+      ? "📍 GPS • Posição Real"
+      : isLive
+      ? "Tempo Real • Calculado"
+      : "Programado na Tabela";
 
-    let clockArrivalText = "";
-    if (isStale) {
-      clockArrivalText = "Pausado";
-    } else if (hasGps) {
-      clockArrivalText = "GPS";
-    } else if (isLive) {
-      clockArrivalText = "Calculado";
-    } else {
-      clockArrivalText = "Tabela";
-    }
-
-    let badgeClass = "eta-bus-badge";
-    if (hasGps) badgeClass += " gps";
-    else if (isLive) badgeClass += " calc";
+    const clockTag = isStale ? "Pausado" : hasGps ? "GPS" : isLive ? "Cálc." : "Tabela";
+    const clockTagClass = hasGps ? "tag-gps" : isLive ? "tag-calc" : "tag-sched";
+    const badgeClass = `eta-bus-badge${hasGps ? " gps" : isLive ? " calc" : ""}`;
+    const linePillHtml = hasMultipleLines
+      ? `<span class="eta-line-mini" style="background:${cfg.color}">${cfg.routeId}</span>`
+      : "";
 
     rowsHtml.push(`
-      <div class="eta-row-card ${hasGps ? "is-gps-real" : isLive ? "is-calc" : ""} ${isStale ? "is-stale" : ""} ${isBoardedThis ? "is-boarded" : ""}" data-bus-key="${busKey}">
+      <div class="eta-row-card ${hasGps ? "is-gps-real" : ""} ${isStale ? "is-stale" : ""} ${
+      isBoardedThis ? "is-boarded" : ""
+    }" data-bus-key="${vehKey}">
         <div class="eta-bus-left">
-          <span class="${badgeClass}">#${p.vehicle_id}${hasGps ? " 📍GPS" : ""}</span>
+          ${linePillHtml}
+          <span class="${badgeClass}">#${p.vehicle_id}${hasGps ? " GPS" : ""}</span>
           <div class="eta-bus-desc">
             <span class="eta-bus-status">${statusText}</span>
-            <span class="eta-bus-sub">Passa às <strong>${arrivalAtBoardClock}</strong> &rarr; Desce às <strong>~${arrivalAtDestClock}</strong></span>
+            <span class="eta-bus-sub">Passa <strong>${arrivalAtBoardClock}</strong> &rarr; Desce <strong>~${arrivalAtDestClock}</strong></span>
           </div>
         </div>
         <div class="eta-right-stack">
           <div class="eta-time-right">
             <span class="eta-countdown">${formatEtaSeconds(p.eta_sec)}</span>
-            <span class="eta-clock-arrival ${hasGps ? "tag-gps" : isLive ? "tag-calc" : "tag-sched"}">${clockArrivalText}</span>
+            <span class="eta-clock-arrival ${clockTagClass}">${clockTag}</span>
           </div>
-          <button
-            type="button"
-            class="btn-board-bus ${isBoardedThis ? "boarded-active" : ""}"
-            data-board-route="${stepCfg.routeId}"
-            data-board-dir="${stepCfg.direction}"
-            data-board-vid="${p.vehicle_id}"
-            data-board-dest="${stepCfg.alightStopId}"
-          >
-            ${isBoardedThis ? "✓ Embarcado" : "🚍 Entrei neste"}
+          <button type="button" class="btn-board-bus ${isBoardedThis ? "boarded-active" : ""}"
+            data-board-route="${cfg.routeId}" data-board-dir="${cfg.direction}"
+            data-board-vid="${p.vehicle_id}" data-board-dest="${cfg.alightStopId}">
+            ${isBoardedThis ? "✓ Embarcado" : "🚍 Entrei"}
           </button>
         </div>
       </div>
@@ -1393,8 +1510,8 @@ function renderStepLiveEtas(containerId, preds, stepCfg, dirKey, rtDir) {
     container.innerHTML = `
       <div class="eta-row-card">
         <div class="eta-bus-desc">
-          <span class="eta-bus-status">Sem veículo próximo nos próximos minutos</span>
-          <span class="eta-bus-sub">Horários de referência: ${stepCfg.targetWindow.join(" • ")}</span>
+          <span class="eta-bus-status">Sem veículo próximo agora</span>
+          <span class="eta-bus-sub">Horários base: ${stepCfg.targetWindow.join(" • ")}</span>
         </div>
       </div>
     `;
@@ -1406,27 +1523,18 @@ function renderStepLiveEtas(containerId, preds, stepCfg, dirKey, rtDir) {
   container.querySelectorAll(".btn-board-bus").forEach((btn) => {
     btn.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      const rId = btn.dataset.boardRoute;
-      const dKey = btn.dataset.boardDir;
-      const vId = btn.dataset.boardVid;
-      const destId = btn.dataset.boardDest;
-      if (
-        boardedRide &&
-        boardedRide.routeId === rId &&
-        boardedRide.direction === dKey &&
-        boardedRide.vehicleId === vId
-      ) {
+      const { boardRoute, boardDir, boardVid, boardDest } = btn.dataset;
+      if (boardedRide && boardedRide.routeId === boardRoute && boardedRide.vehicleId === boardVid) {
         leaveBus();
       } else {
-        boardBus(rId, dKey, vId, destId);
+        boardBus(boardRoute, boardDir, boardVid, boardDest);
       }
     });
   });
 
   container.querySelectorAll(".eta-row-card[data-bus-key]").forEach((row) => {
     row.addEventListener("click", () => {
-      const key = row.dataset.busKey;
-      const marker = busMarkersByKey.get(key);
+      const marker = busMarkersByKey.get(row.dataset.busKey);
       if (marker) {
         map.flyTo(marker.getLatLng(), 16, { duration: 0.7 });
         marker.openPopup();
@@ -1435,117 +1543,56 @@ function renderStepLiveEtas(containerId, preds, stepCfg, dirKey, rtDir) {
   });
 }
 
-function updateTransferSyncStatus(preds1, preds2, preset, rt1) {
+function updateTransferSyncStatus(preds1, preds2, preset) {
   const radarEl = document.getElementById("transfer-radar-status");
   if (!radarEl) return;
 
-  const dirData1 = transitData?.routes?.[preset.step1.routeId]?.directions?.[preset.step1.direction];
-
-  // Se o usuário já clicou em "Entrei neste" no ônibus do Passo 1, calcula a conexão a partir dele!
   let readyAtTransferSec = null;
-  let step1VehicleLabel = null;
+  let step1Label = null;
 
-  if (
-    boardedRide &&
-    boardedRide.routeId === preset.step1.routeId &&
-    boardedRide.direction === preset.step1.direction
-  ) {
-    const etaDestSec = computeDynamicDestEtaSec(
-      boardedRide.vehicleId,
-      null,
-      preset.step1,
-      rt1,
-      dirData1
-    );
+  const step1Routes = new Set([preset.step1.routeId, ...(preset.step1.altLines || []).map((a) => a.routeId)]);
+
+  if (boardedRide && step1Routes.has(boardedRide.routeId)) {
+    const dirData = transitData?.routes?.[boardedRide.routeId]?.directions?.[boardedRide.direction];
+    const rtDir = realtimeDirections[`${boardedRide.routeId}_${boardedRide.direction}`] || {};
+    const cfgForBoarded =
+      boardedRide.routeId === preset.step1.routeId
+        ? { ...preset.step1, direction: boardedRide.direction, circularAlightDir: null }
+        : (preset.step1.altLines || []).find((a) => a.routeId === boardedRide.routeId) || preset.step1;
+
+    const etaDestSec = computeDynamicDestEtaSec(boardedRide.vehicleId, null, cfgForBoarded, rtDir, dirData);
     readyAtTransferSec = etaDestSec + preset.transfer.walkSeconds;
-    step1VehicleLabel = `#${boardedRide.vehicleId} (embarcado)`;
-  } else if (preds1 && preds1.length > 0) {
-    const firstBus = preds1[0];
-    const etaDestSec = computeDynamicDestEtaSec(
-      firstBus.vehicle_id,
-      firstBus.eta_sec,
-      preset.step1,
-      rt1,
-      dirData1
-    );
+    step1Label = `${boardedRide.routeId} #${boardedRide.vehicleId}`;
+  } else if (preds1.length > 0) {
+    const first = preds1[0];
+    const dirData = transitData?.routes?.[first._cfg.routeId]?.directions?.[first._cfg.direction];
+    const etaDestSec = computeDynamicDestEtaSec(first.vehicle_id, first.eta_sec, first._cfg, first._rtDir, dirData);
     readyAtTransferSec = etaDestSec + preset.transfer.walkSeconds;
-    step1VehicleLabel = `#${firstBus.vehicle_id}`;
+    step1Label = `${first.route_id} #${first.vehicle_id}`;
   }
 
-  if (readyAtTransferSec === null || !preds2 || !preds2.length) {
-    radarEl.textContent = `Janela alvo no Centro: ${preset.step2.targetWindow.join(" • ")}`;
+  if (readyAtTransferSec === null || !preds2.length) {
+    radarEl.textContent = `Horários do ${preset.step2.routeId}: ${preset.step2.targetWindow.join(" • ")}`;
     return;
   }
 
   const readyClock = formatArrivalClockTime(readyAtTransferSec);
-  const reachableBus2 = preds2.find((p2) => p2.eta_sec >= readyAtTransferSec - 45);
+  const reachable = preds2.find((p2) => p2.eta_sec >= readyAtTransferSec - 45);
 
-  if (reachableBus2) {
-    const waitMin = Math.max(0, Math.round((reachableBus2.eta_sec - readyAtTransferSec) / 60));
-    const bus2Clock = formatArrivalClockTime(reachableBus2.eta_sec);
-    if (waitMin <= 4) {
-      radarEl.innerHTML = `⚡ <strong>Conexão Rápida (${step1VehicleLabel}):</strong> Na ilha às <strong>${readyClock}</strong> &rarr; pega o <strong>${preset.step2.routeId} #${reachableBus2.vehicle_id}</strong> às <strong>${bus2Clock}</strong> (espera ~${waitMin} min).`;
-    } else {
-      radarEl.innerHTML = `✅ <strong>Conexão Sincronizada (${step1VehicleLabel}):</strong> Na ilha às <strong>${readyClock}</strong> &rarr; pega o <strong>${preset.step2.routeId} #${reachableBus2.vehicle_id}</strong> às <strong>${bus2Clock}</strong> (espera ~${waitMin} min).`;
-    }
+  if (reachable) {
+    const waitMin = Math.max(0, Math.round((reachable.eta_sec - readyAtTransferSec) / 60));
+    const bus2Clock = formatArrivalClockTime(reachable.eta_sec);
+    const icon = waitMin <= 4 ? "⚡" : "✅";
+    radarEl.innerHTML = `${icon} <strong>${step1Label}:</strong> Chega no ponto às <strong>${readyClock}</strong> &rarr; pega <strong>${preset.step2.routeId} #${reachable.vehicle_id}</strong> às <strong>${bus2Clock}</strong> (espera ~${waitMin} min)`;
   } else {
-    const nextImmediate = preds2[0];
-    radarEl.innerHTML = `ℹ️ Próximo <strong>${preset.step2.routeId} (#${nextImmediate.vehicle_id})</strong> passa no Centro em <strong>${formatEtaSeconds(nextImmediate.eta_sec)}</strong> (${formatArrivalClockTime(nextImmediate.eta_sec)}).`;
+    const nextImm = preds2[0];
+    radarEl.innerHTML = `ℹ️ Próximo <strong>${preset.step2.routeId} (#${nextImm.vehicle_id})</strong> passa em <strong>${formatEtaSeconds(nextImm.eta_sec)}</strong> (${formatArrivalClockTime(nextImm.eta_sec)})`;
   }
 }
 
-function renderExploreActiveBuses(vehicles) {
-  const box = document.getElementById("explore-active-buses");
-  if (!box) return;
-  if (!vehicles || vehicles.length === 0) {
-    box.innerHTML = `<div style="font-size:0.72rem;color:#64748b;">Nenhum ônibus em trânsito neste sentido agora.</div>`;
-    return;
-  }
-
-  box.innerHTML = vehicles
-    .slice(0, 4)
-    .map((v) => {
-      const isBoardedThis =
-        boardedRide &&
-        boardedRide.routeId === v.route_id &&
-        boardedRide.direction === v.direction &&
-        boardedRide.vehicleId === v.vehicle_id;
-      const hasGps = Boolean(v.has_direct_gps);
-      const isLive = Boolean(v.is_realtime);
-      let badgeClass = "eta-bus-badge";
-      if (hasGps) badgeClass += " gps";
-      else if (isLive) badgeClass += " calc";
-
-      return `
-        <div class="eta-row-card ${hasGps ? "is-gps-real" : isLive ? "is-calc" : ""} ${isBoardedThis ? "is-boarded" : ""}" style="padding:6px 8px;">
-          <div class="eta-bus-left">
-            <span class="${badgeClass}">#${v.vehicle_id}${hasGps ? " 📍GPS" : ""}</span>
-            <div class="eta-bus-desc">
-              <span class="eta-bus-status">Próx: ${v.next_stop_name} (${formatEtaSeconds(v.eta_next_stop_sec)})</span>
-              <span class="eta-bus-sub">${v.status_label}</span>
-            </div>
-          </div>
-          <button
-            type="button"
-            class="btn-board-bus ${isBoardedThis ? "boarded-active" : ""}"
-            data-exp-route="${v.route_id}"
-            data-exp-dir="${v.direction}"
-            data-exp-vid="${v.vehicle_id}"
-          >
-            ${isBoardedThis ? "✓ Embarcado" : "🚍 Entrei neste"}
-          </button>
-        </div>
-      `;
-    })
-    .join("");
-
-  box.querySelectorAll(".btn-board-bus").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      boardBus(btn.dataset.expRoute, btn.dataset.expDir, btn.dataset.expVid, null);
-    });
-  });
-}
-
+// ============================================================================
+// MARCADORES NO MAPA & SUAVIZAÇÃO (RESPEITANDO GPS REAL)
+// ============================================================================
 function renderBusMarkersOnMap(vehicles) {
   busesLayerGroup.clearLayers();
   busMarkersByKey.clear();
@@ -1557,34 +1604,30 @@ function renderBusMarkersOnMap(vehicles) {
     const isBoardedThis =
       boardedRide &&
       boardedRide.routeId === v.route_id &&
-      boardedRide.direction === v.direction &&
       boardedRide.vehicleId === v.vehicle_id;
 
-    // Distinção visual rigorosa no marcador do mapa:
-    // 1) Se é GPS Real: badge verde com "GPS"
-    // 2) Se é Estimado/Cálculo: tag discreta "cálc." SEM a palavra GPS
-    // 3) Se é Tabela: tag cinza "tab."
-    let markerTagHtml = "";
-    let markerBubbleClass = "bus-marker-bubble";
+    let markerTagHtml = `<span class="marker-tag-sched">tab.</span>`;
+    let markerBubbleClass = "bus-marker-bubble is-sched";
 
     if (hasGps) {
       markerTagHtml = `<span class="marker-tag-gps">GPS</span>`;
-      markerBubbleClass += " is-gps";
+      markerBubbleClass = "bus-marker-bubble is-gps";
     } else if (isLive) {
       markerTagHtml = `<span class="marker-tag-est">cálc.</span>`;
-      markerBubbleClass += " is-calc";
-    } else {
-      markerTagHtml = `<span class="marker-tag-sched">tab.</span>`;
-      markerBubbleClass += " is-sched";
+      markerBubbleClass = "bus-marker-bubble is-calc";
     }
 
     const icon = L.divIcon({
       className: "bus-map-marker",
-      iconSize: [112, 36],
-      iconAnchor: [56, 18],
+      iconSize: null,
+      iconAnchor: [48, 15],
       html: `
         <div class="bus-marker-container">
-          <div class="${markerBubbleClass}" style="${isBoardedThis ? "background:#2563eb !important;border-color:#fde047 !important;box-shadow:0 0 0 5px rgba(37,99,235,0.45) !important;" : ""}">
+          <div class="${markerBubbleClass}" style="${
+        isBoardedThis
+          ? "background:#2563eb !important;border-color:#fde047 !important;box-shadow:0 0 0 5px rgba(37,99,235,0.45) !important;"
+          : ""
+      }">
             <span>${isBoardedThis ? "🚍" : "🚌"} ${v.route_id} • #${v.vehicle_id}</span>
             ${markerTagHtml}
           </div>
@@ -1594,31 +1637,26 @@ function renderBusMarkersOnMap(vehicles) {
 
     const marker = L.marker([v.lat, v.lon], {
       icon,
-      zIndexOffset: isBoardedThis ? 1500 : hasGps ? 1100 : isLive ? 800 : 500,
+      zIndexOffset: isBoardedThis ? 1500 : hasGps ? 1100 : isLive ? 850 : 500,
     });
 
-    let statusPopupHtml = "";
-    if (hasGps) {
-      statusPopupHtml = `<span style="font-size:0.75rem;color:#059669;font-weight:700;">📍 GPS • Posição Real Transmitida</span>`;
-    } else if (isLive) {
-      statusPopupHtml = `<span style="font-size:0.75rem;color:#0284c7;font-weight:600;">📐 Posição Estimada (Cálculo na via)</span>`;
-    } else {
-      statusPopupHtml = `<span style="font-size:0.75rem;color:#64748b;font-weight:600;">🕒 Programado na Tabela Horária</span>`;
-    }
+    const statusPopupHtml = hasGps
+      ? `<span style="font-size:0.75rem;color:#059669;font-weight:700;">📍 GPS • Posição Real Transmitida</span>`
+      : isLive
+      ? `<span style="font-size:0.75rem;color:#0284c7;font-weight:600;">📐 Posição Estimada (Cálculo na via)</span>`
+      : `<span style="font-size:0.75rem;color:#64748b;font-weight:600;">🕒 Programado na Tabela Horária</span>`;
 
     marker.bindPopup(`
-      <div style="min-width:215px;">
-        <strong>Ônibus ${v.route_id} • Prefixo #${v.vehicle_id}</strong><br>
+      <div style="min-width:205px;">
+        <strong>Ônibus ${v.route_id} • #${v.vehicle_id}</strong><br>
         ${statusPopupHtml}
-        <div style="font-size:0.75rem;color:#334155;margin-top:6px;">
-          <strong>Próxima parada:</strong> ${v.next_stop_name}<br>
-          <strong>Chegada na parada:</strong> ${formatEtaSeconds(v.eta_next_stop_sec)} (${formatArrivalClockTime(v.eta_next_stop_sec)})
+        <div style="font-size:0.74rem;color:#334155;margin-top:5px;">
+          <strong>Próxima:</strong> ${v.next_stop_name}<br>
+          <strong>Chegada:</strong> ${formatEtaSeconds(v.eta_next_stop_sec)} (${formatArrivalClockTime(v.eta_next_stop_sec)})
         </div>
-        <button
-          type="button"
+        <button type="button"
           onclick="window.boardBusFromPopup('${v.route_id}', '${v.direction}', '${v.vehicle_id}')"
-          style="margin-top:8px;width:100%;background:#0f172a;color:#fff;border:none;padding:6px 10px;border-radius:5px;font-size:0.74rem;font-weight:700;cursor:pointer;"
-        >
+          style="margin-top:7px;width:100%;background:#0f172a;color:#fff;border:none;padding:6px 10px;border-radius:5px;font-size:0.73rem;font-weight:700;cursor:pointer;">
           🚍 Entrei neste ônibus (#${v.vehicle_id})
         </button>
       </div>
@@ -1630,7 +1668,7 @@ function renderBusMarkersOnMap(vehicles) {
 }
 
 function tickSmoothVehicles() {
-  if (!transitData || !lastRealtimeSyncMs) return;
+  if (!transitData || !lastRealtimeSyncMs || document.hidden) return;
   const elapsedSec = (Date.now() - lastRealtimeSyncMs) / 1000.0;
   if (elapsedSec <= 0 || elapsedSec > 30) return;
 
@@ -1639,21 +1677,13 @@ function tickSmoothVehicles() {
   }
 
   Object.values(realtimeDirections).forEach((rtDir) => {
-    const route = transitData.routes[rtDir.route_id];
-    if (!route) return;
-    const dirData = route.directions[rtDir.direction];
-    if (!dirData || !dirData.stops || !dirData.shape) return;
+    const dirData = transitData.routes?.[rtDir.route_id]?.directions?.[rtDir.direction];
+    if (!dirData?.stops || !dirData?.shape) return;
 
-    const stops = dirData.stops;
-    const shape = dirData.shape;
-    const cumDist = dirData.shape_cum_dist_m;
-    const totalTravelSec = dirData.total_travel_time_sec;
+    const { stops, shape, shape_cum_dist_m: cumDist, total_travel_time_sec: totalTravelSec } = dirData;
 
     (rtDir.active_vehicles || []).forEach((v) => {
-      if (v.state !== "IN_TRANSIT") return;
-      // Se o veículo recebeu a coordenada REAL do GPS, NÃO sobrepomos com interpolação artificial da shape!
-      if (v.has_direct_gps) return;
-
+      if (v.state !== "IN_TRANSIT" || v.has_direct_gps) return;
       const curTau = Math.min(totalTravelSec, Math.max(0, v.tau_sec + elapsedSec));
 
       let segK = 0;
@@ -1667,12 +1697,57 @@ function tickSmoothVehicles() {
       const stNext = stops[Math.min(stops.length - 1, segK + 1)];
       const dtSeg = Math.max(1, stNext.travel_time_sec - stPrev.travel_time_sec);
       const alpha = Math.max(0, Math.min(1, (curTau - stPrev.travel_time_sec) / dtSeg));
-      const targetDistM = stPrev.dist_m + alpha * (stNext.dist_m - stPrev.dist_m);
+      const pos = interpolateAlongShape(shape, cumDist, stPrev.dist_m + alpha * (stNext.dist_m - stPrev.dist_m));
 
-      const pos = interpolateAlongShape(shape, cumDist, targetDistM);
-      const key = `${v.route_id}_${v.direction}_${v.vehicle_id}`;
-      const marker = busMarkersByKey.get(key);
+      const marker = busMarkersByKey.get(`${v.route_id}_${v.direction}_${v.vehicle_id}`);
       if (marker) marker.setLatLng([pos.lat, pos.lon]);
+    });
+  });
+}
+
+// ============================================================================
+// ABA EXPLORAR LINHAS
+// ============================================================================
+function renderExploreActiveBuses(vehicles) {
+  const box = document.getElementById("explore-active-buses");
+  if (!box) return;
+  if (!vehicles?.length) {
+    box.innerHTML = `<div style="font-size:0.72rem;color:#64748b;">Nenhum ônibus em trânsito neste sentido agora.</div>`;
+    return;
+  }
+
+  box.innerHTML = vehicles
+    .slice(0, 4)
+    .map((v) => {
+      const isBoardedThis =
+        boardedRide &&
+        boardedRide.routeId === v.route_id &&
+        boardedRide.vehicleId === v.vehicle_id;
+      const hasGps = Boolean(v.has_direct_gps);
+      const isLive = Boolean(v.is_realtime);
+      const badgeClass = `eta-bus-badge${hasGps ? " gps" : isLive ? " calc" : ""}`;
+
+      return `
+        <div class="eta-row-card ${hasGps ? "is-gps-real" : ""} ${isBoardedThis ? "is-boarded" : ""}" style="padding:6px 8px;">
+          <div class="eta-bus-left">
+            <span class="${badgeClass}">#${v.vehicle_id}${hasGps ? " GPS" : ""}</span>
+            <div class="eta-bus-desc">
+              <span class="eta-bus-status">Próx: ${v.next_stop_name} (${formatEtaSeconds(v.eta_next_stop_sec)})</span>
+              <span class="eta-bus-sub">${v.status_label}</span>
+            </div>
+          </div>
+          <button type="button" class="btn-board-bus ${isBoardedThis ? "boarded-active" : ""}"
+            data-exp-route="${v.route_id}" data-exp-dir="${v.direction}" data-exp-vid="${v.vehicle_id}">
+            ${isBoardedThis ? "✓ Embarcado" : "🚍 Entrei"}
+          </button>
+        </div>
+      `;
+    })
+    .join("");
+
+  box.querySelectorAll(".btn-board-bus").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      boardBus(btn.dataset.expRoute, btn.dataset.expDir, btn.dataset.expVid, null);
     });
   });
 }
@@ -1680,7 +1755,7 @@ function tickSmoothVehicles() {
 function renderExploreView(shouldFitBounds) {
   const route = transitData.routes[exploreRouteId];
   if (!route) return;
-  const dirData = route.directions[exploreDirection];
+  const dirData = route.directions[exploreDirection] || Object.values(route.directions)[0];
   if (!dirData) return;
 
   const poly = L.polyline(dirData.shape, {
@@ -1735,6 +1810,9 @@ function renderExploreView(shouldFitBounds) {
   });
 }
 
+// ============================================================================
+// LISTENERS DE UI
+// ============================================================================
 function setupEventListeners() {
   [tabMorning, tabAfternoon, tabExplore].forEach((tab) => {
     tab.addEventListener("click", () => {
@@ -1745,13 +1823,8 @@ function setupEventListeners() {
     });
   });
 
-  document.getElementById("btn-toggle-tracking")?.addEventListener("click", () => {
-    toggleTracking();
-  });
-
-  document.getElementById("btn-leave-bus")?.addEventListener("click", () => {
-    leaveBus();
-  });
+  document.getElementById("btn-toggle-tracking")?.addEventListener("click", toggleTracking);
+  document.getElementById("btn-leave-bus")?.addEventListener("click", leaveBus);
 
   document.getElementById("ride-dest-select")?.addEventListener("change", (e) => {
     if (!boardedRide) return;
@@ -1761,13 +1834,8 @@ function setupEventListeners() {
     fetchRealtimeData();
   });
 
-  document.getElementById("btn-fit-commute").addEventListener("click", () => {
-    renderActiveView(true);
-  });
-
-  document.getElementById("btn-refresh-rt").addEventListener("click", () => {
-    fetchRealtimeData();
-  });
+  document.getElementById("btn-fit-commute").addEventListener("click", () => renderActiveView(true));
+  document.getElementById("btn-refresh-rt").addEventListener("click", () => fetchRealtimeData());
 
   document.getElementById("btn-my-gps").addEventListener("click", () => {
     if (!navigator.geolocation) {
@@ -1792,9 +1860,7 @@ function setupEventListeners() {
         map.flyTo(latlng, 16, { duration: 0.8 });
         userGpsMarker.openPopup();
       },
-      () => {
-        alert("Ative a localização (GPS) do celular e permita o acesso no navegador.");
-      },
+      () => alert("Ative a localização (GPS) do celular e permita o acesso no navegador."),
       { enableHighAccuracy: true, timeout: 10000 }
     );
   });
@@ -1825,6 +1891,14 @@ function setupEventListeners() {
       document.querySelectorAll(".line-pill").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       exploreRouteId = btn.dataset.route;
+      // Se a linha selecionada só tiver IDA (ex: 260), força IDA
+      const dirs = Object.keys(transitData?.routes?.[exploreRouteId]?.directions || {});
+      if (dirs.length && !dirs.includes(exploreDirection)) {
+        exploreDirection = dirs[0];
+        document.querySelectorAll(".dir-btn").forEach((b) =>
+          b.classList.toggle("active", b.dataset.dir === exploreDirection)
+        );
+      }
       renderActiveView(true);
       fetchRealtimeData();
     });
@@ -1832,9 +1906,11 @@ function setupEventListeners() {
 
   document.querySelectorAll(".dir-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
+      const targetDir = btn.dataset.dir;
+      if (!transitData?.routes?.[exploreRouteId]?.directions?.[targetDir]) return;
       document.querySelectorAll(".dir-btn").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
-      exploreDirection = btn.dataset.dir;
+      exploreDirection = targetDir;
       renderActiveView(true);
       fetchRealtimeData();
     });
