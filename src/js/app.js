@@ -41,20 +41,31 @@ const COMMUTE_PRESETS = {
     step2: {
       routeId: "386",
       direction: "VOLTA",
-      lineLabel: "386",
+      lineLabel: "386 / 381",
       color: "#059669",
       boardStopId: "af033e95-4677-11ed-98db-5adc55d213d0",
-      boardTitle: "Ilha Senador Saraiva, 528 (Centro)",
-      boardPinLabel: "3. 386 • Saraiva",
+      boardTitle: "Ilha Senador Saraiva, 510/528 (Centro)",
+      boardPinLabel: "3. 386/381 • Saraiva",
       habitualHtml:
-        "Real: <strong>07:20–07:45</strong> &bull; Tabela: <strong>07:24, 07:32, 07:40</strong>",
+        "386 (<strong>07:20–07:45</strong>) &bull; 381 mesma ilha (<strong>07:03, 07:34</strong>)",
       alightStopId: "af05d0b2-4677-11ed-98db-5adc55d213d0",
-      alightTitle: "Cristália • Av. José de Sousa Campos, 1358",
+      alightTitle: "Cristália • Av. José de Sousa Campos / R. Novo Horizonte",
       alightPinLabel: "4. Cristália",
       rideTimeSec: 720,
       gtfsBaseRideSec: 690,
       speedScale: 1.0,
-      targetWindow: ["07:24", "07:32", "07:40", "07:48"],
+      targetWindow: ["07:24", "07:32", "07:34", "07:40"],
+      altLines: [
+        {
+          routeId: "381",
+          direction: "VOLTA",
+          color: "#0d9488",
+          boardStopId: "af033e95-4677-11ed-98db-5adc55d213d0",
+          alightStopId: "af3c54de-4677-11ed-98db-5adc55d213d0", // R. Novo Horizonte, 20 (259m do Cristália)
+          rideTimeSec: 790,
+          gtfsBaseRideSec: 787,
+        },
+      ],
     },
   },
   AFTERNOON: {
@@ -679,6 +690,7 @@ function saveBoardedRideToStorage() {
 function getDefaultDestStopForLine(routeId, direction) {
   if (routeId === "330" && direction === "VOLTA") return "af037fee-4677-11ed-98db-5adc55d213d0"; // Saraiva
   if (routeId === "386" && direction === "VOLTA") return "af05d0b2-4677-11ed-98db-5adc55d213d0"; // Cristália
+  if (routeId === "381" && direction === "VOLTA") return "af3c54de-4677-11ed-98db-5adc55d213d0"; // R. Novo Horizonte, 20 (Cristália)
   if (routeId === "380" && direction === "VOLTA") return "af06019c-4677-11ed-98db-5adc55d213d0"; // Savegnago
   if (routeId === "260" && direction === "IDA") return "af06019c-4677-11ed-98db-5adc55d213d0"; // Savegnago
   if (routeId === "330" && direction === "IDA") return "af0f6d7d-4677-11ed-98db-5adc55d213d0"; // Oxxo Unicamp
@@ -1583,10 +1595,10 @@ function updateTransferSyncStatus(preds1, preds2, preset) {
     const waitMin = Math.max(0, Math.round((reachable.eta_sec - readyAtTransferSec) / 60));
     const bus2Clock = formatArrivalClockTime(reachable.eta_sec);
     const icon = waitMin <= 4 ? "⚡" : "✅";
-    radarEl.innerHTML = `${icon} <strong>${step1Label}:</strong> Chega no ponto às <strong>${readyClock}</strong> &rarr; pega <strong>${preset.step2.routeId} #${reachable.vehicle_id}</strong> às <strong>${bus2Clock}</strong> (espera ~${waitMin} min)`;
+    radarEl.innerHTML = `${icon} <strong>${step1Label}:</strong> Chega no ponto às <strong>${readyClock}</strong> &rarr; pega <strong>${reachable.route_id} #${reachable.vehicle_id}</strong> às <strong>${bus2Clock}</strong> (espera ~${waitMin} min)`;
   } else {
     const nextImm = preds2[0];
-    radarEl.innerHTML = `ℹ️ Próximo <strong>${preset.step2.routeId} (#${nextImm.vehicle_id})</strong> passa em <strong>${formatEtaSeconds(nextImm.eta_sec)}</strong> (${formatArrivalClockTime(nextImm.eta_sec)})`;
+    radarEl.innerHTML = `ℹ️ Próximo <strong>${nextImm.route_id} (#${nextImm.vehicle_id})</strong> passa em <strong>${formatEtaSeconds(nextImm.eta_sec)}</strong> (${formatArrivalClockTime(nextImm.eta_sec)})`;
   }
 }
 
